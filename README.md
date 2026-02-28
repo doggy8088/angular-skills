@@ -1,6 +1,6 @@
 # Angular Skills
 
-A collection of skills for AI-assisted Angular development. These skills provide coding agents such as Claude, Gemini, OpenCode, etc with up-to-date Angular v20+ patterns, best practices, and code examples.
+A collection of skills for AI-assisted Angular 10 development. These skills guide coding agents toward Angular 10-compatible patterns, NgModule architecture, and RxJS-first state handling.
 
 ## Installation
 
@@ -14,125 +14,91 @@ Or install individual skills:
 
 ```bash
 npx skills add analogjs/angular-skills/skills/angular-component
-npx skills add analogjs/angular-skills/skills/angular-signals
 npx skills add analogjs/angular-skills/skills/angular-forms
-# etc.
+npx skills add analogjs/angular-skills/skills/angular-http
 ```
-
-Give the GitHub repo a ⭐️!
 
 ## Available Skills
 
 | Skill | Description |
 |-------|-------------|
-| [angular-component](skills/angular-component) | Standalone components with signal inputs/outputs, OnPush change detection, host bindings, content projection, and lifecycle hooks |
-| [angular-di](skills/angular-di) | Dependency injection with `inject()`, injection tokens, provider configuration, and hierarchical DI patterns |
-| [angular-directives](skills/angular-directives) | Attribute directives, structural directives for portals/overlays, and host directive composition |
-| [angular-forms](skills/angular-forms) | Signal Forms (experimental) with schema-based validation, field state management, and reactive patterns |
-| [angular-http](skills/angular-http) | Data fetching with `httpResource()`, `resource()`, HttpClient, and functional interceptors |
-| [angular-routing](skills/angular-routing) | Routing with lazy loading, functional guards/resolvers, and signal-based route parameters |
-| [angular-signals](skills/angular-signals) | Reactive state with `signal()`, `computed()`, `linkedSignal()`, `effect()`, and RxJS interop |
-| [angular-ssr](skills/angular-ssr) | Server-side rendering, incremental hydration, prerendering, and browser-only code patterns |
-| [angular-testing](skills/angular-testing) | Testing with TestBed, component harnesses, signal testing, and OnPush component testing |
-| [angular-tooling](skills/angular-tooling) | Angular CLI commands, code generation, build configuration, and workspace setup |
-
-## Skill Structure
-
-Each skill follows the standard structure:
-
-```
-skills/
-└── angular-{name}/
-    ├── SKILL.md              # Main skill file with patterns and examples
-    └── references/
-        └── {name}-patterns.md  # Advanced patterns and additional examples
-```
+| [angular-component](skills/angular-component) | NgModule-declared components with `@Input()` / `@Output()`, OnPush, and lifecycle hooks |
+| [angular-di](skills/angular-di) | Constructor-based dependency injection, injection tokens, and provider scopes |
+| [angular-directives](skills/angular-directives) | Attribute and structural directives with `Renderer2`, `HostBinding`, and `HostListener` |
+| [angular-forms](skills/angular-forms) | Reactive Forms and template-driven forms using Angular 10 APIs |
+| [angular-http](skills/angular-http) | HttpClient patterns with class-based interceptors and robust error handling |
+| [angular-routing](skills/angular-routing) | `RouterModule.forRoot/forChild`, lazy-loaded feature modules, and class guards/resolvers |
+| [angular-signals](skills/angular-signals) | Angular 10 reactive state patterns with RxJS `BehaviorSubject` and `Observable` |
+| [angular-ssr](skills/angular-ssr) | Angular Universal (`@nguniversal/express-engine`) setup and SSR-safe code patterns |
+| [angular-testing](skills/angular-testing) | Jasmine + Karma + TestBed testing patterns for Angular 10 |
+| [angular-tooling](skills/angular-tooling) | Angular CLI v10 commands, generation, build, test, and workspace configuration |
 
 ## Angular Version
 
-These skills target **Angular v20+** with modern defaults:
+These skills target **Angular 10**:
 
-- Standalone components (no `standalone: true` needed)
-- Signal-based inputs, outputs, and queries
-- Native control flow (`@if`, `@for`, `@switch`)
-- `inject()` function for dependency injection
-- Functional guards and interceptors
-- Signal Forms (experimental)
+- NgModule-based architecture (`AppModule`, feature modules, routing modules)
+- `@Input()` / `@Output()` with `EventEmitter`
+- Template control flow (`*ngIf`, `*ngFor`, `[ngSwitch]`)
+- Constructor-based dependency injection
+- Class-based guards, resolvers, and interceptors
+- RxJS-based state management
 
 ## Key Patterns
 
-### Components
+### Component Inputs and Outputs
 
 ```typescript
 @Component({
   selector: 'app-user-card',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2>{{ name() }}</h2>
-    @if (showEmail()) {
-      <p>{{ email() }}</p>
-    }
-  `,
+    <h2>{{ name }}</h2>
+    <p *ngIf="showEmail">{{ email }}</p>
+  `
 })
 export class UserCardComponent {
-  name = input.required<string>();
-  email = input<string>('');
-  showEmail = input(false);
-  selected = output<string>();
+  @Input() name = '';
+  @Input() email = '';
+  @Input() showEmail = false;
+  @Output() selected = new EventEmitter<string>();
 }
 ```
 
-### Signals
-
-```typescript
-const count = signal(0);
-const doubled = computed(() => count() * 2);
-
-effect(() => {
-  console.log('Count changed:', count());
-});
-```
-
-### Dependency Injection
+### HTTP Service
 
 ```typescript
 @Injectable({ providedIn: 'root' })
 export class UserService {
-  private http = inject(HttpClient);
-  private config = inject(APP_CONFIG);
+  constructor(private http: HttpClient) {}
+
+  getUser(id: string): Observable<User> {
+    return this.http.get<User>(`/api/users/${id}`);
+  }
 }
 ```
 
-### HTTP Resources
+### Reactive Form
 
 ```typescript
-userResource = httpResource<User>(() => `/api/users/${this.userId()}`);
-```
-
-### Signal Forms
-
-```typescript
-loginModel = signal({ email: '', password: '' });
-loginForm = form(this.loginModel, (schemaPath) => {
-  required(schemaPath.email);
-  email(schemaPath.email);
-  required(schemaPath.password);
+this.loginForm = this.formBuilder.group({
+  email: ['', [Validators.required, Validators.email]],
+  password: ['', [Validators.required, Validators.minLength(8)]]
 });
 ```
 
 ## Contributing
 
-Contributions are welcome! Please ensure any additions:
+Contributions are welcome. Please ensure additions:
 
-1. Target Angular v20+ patterns
+1. Target Angular 10-compatible patterns
 2. Follow the existing skill structure
-3. Include practical, working code examples
-4. Avoid deprecated patterns (NgModules, `@Input()` decorators, `*ngIf`, etc.)
+3. Include practical code examples
+4. Avoid APIs introduced in much newer Angular versions unless clearly labeled
 
 ## Resources
 
-- [Angular Documentation](https://angular.dev)
-- [Angular AI Documentation](https://angular.dev/ai)
+- [Angular v10 Documentation](https://v10.angular.io/docs)
+- [Angular v10 CLI Documentation](https://v10.angular.io/cli)
 - [Skills.sh](https://skills.sh)
 
 ## License
