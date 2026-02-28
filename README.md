@@ -1,6 +1,6 @@
 # Angular Skills
 
-A collection of skills for AI-assisted Angular development. These skills provide coding agents such as Claude, Gemini, OpenCode, etc with up-to-date Angular v20+ patterns, best practices, and code examples.
+A collection of skills for AI-assisted Angular development. These skills provide coding agents such as Claude, Gemini, OpenCode, etc with Angular 12-compatible patterns, best practices, and code examples.
 
 ## Installation
 
@@ -25,16 +25,16 @@ Give the GitHub repo a ⭐️!
 
 | Skill | Description |
 |-------|-------------|
-| [angular-component](skills/angular-component) | Standalone components with signal inputs/outputs, OnPush change detection, host bindings, content projection, and lifecycle hooks |
-| [angular-di](skills/angular-di) | Dependency injection with `inject()`, injection tokens, provider configuration, and hierarchical DI patterns |
-| [angular-directives](skills/angular-directives) | Attribute directives, structural directives for portals/overlays, and host directive composition |
-| [angular-forms](skills/angular-forms) | Signal Forms (experimental) with schema-based validation, field state management, and reactive patterns |
-| [angular-http](skills/angular-http) | Data fetching with `httpResource()`, `resource()`, HttpClient, and functional interceptors |
-| [angular-routing](skills/angular-routing) | Routing with lazy loading, functional guards/resolvers, and signal-based route parameters |
-| [angular-signals](skills/angular-signals) | Reactive state with `signal()`, `computed()`, `linkedSignal()`, `effect()`, and RxJS interop |
-| [angular-ssr](skills/angular-ssr) | Server-side rendering, incremental hydration, prerendering, and browser-only code patterns |
-| [angular-testing](skills/angular-testing) | Testing with TestBed, component harnesses, signal testing, and OnPush component testing |
-| [angular-tooling](skills/angular-tooling) | Angular CLI commands, code generation, build configuration, and workspace setup |
+| [angular-component](skills/angular-component) | NgModule-based components with `@Input()`/`@Output()`, OnPush change detection, host bindings, content projection, and lifecycle hooks |
+| [angular-di](skills/angular-di) | Constructor-based dependency injection, injection tokens, provider configuration, and hierarchical DI patterns |
+| [angular-directives](skills/angular-directives) | Attribute directives, structural directives, and reusable host interaction patterns |
+| [angular-forms](skills/angular-forms) | Reactive Forms and template-driven forms with validation, field state management, and dynamic form patterns |
+| [angular-http](skills/angular-http) | Data fetching with `HttpClient`, RxJS operators, interceptors, and robust error handling patterns |
+| [angular-routing](skills/angular-routing) | Routing with lazy-loaded modules, class-based guards/resolvers, and route parameter handling |
+| [angular-signals](skills/angular-signals) | Reactive state patterns centered on RxJS (`BehaviorSubject`, `Observable`) for Angular 12-compatible applications |
+| [angular-ssr](skills/angular-ssr) | Server-side rendering with Angular Universal, prerendering, and browser-only code safeguards |
+| [angular-testing](skills/angular-testing) | Testing with TestBed, Jasmine/Karma, HttpTestingController, and OnPush component patterns |
+| [angular-tooling](skills/angular-tooling) | Angular CLI commands, code generation, build configuration, and workspace setup for Angular 12 |
 
 ## Skill Structure
 
@@ -50,14 +50,14 @@ skills/
 
 ## Angular Version
 
-These skills target **Angular v20+** with modern defaults:
+These skills target **Angular 12.x** compatibility with established defaults:
 
-- Standalone components (no `standalone: true` needed)
-- Signal-based inputs, outputs, and queries
-- Native control flow (`@if`, `@for`, `@switch`)
-- `inject()` function for dependency injection
-- Functional guards and interceptors
-- Signal Forms (experimental)
+- NgModule-based architecture and declarations
+- Decorator-based inputs/outputs and view queries (`@Input()`, `@Output()`, `@ViewChild()`)
+- Template control flow with `*ngIf`, `*ngFor`, and `*ngSwitch`
+- Constructor-based dependency injection
+- Class-based guards, resolvers, and interceptors
+- Reactive Forms and template-driven forms
 
 ## Key Patterns
 
@@ -66,30 +66,28 @@ These skills target **Angular v20+** with modern defaults:
 ```typescript
 @Component({
   selector: 'app-user-card',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2>{{ name() }}</h2>
-    @if (showEmail()) {
-      <p>{{ email() }}</p>
-    }
+    <h2>{{ name }}</h2>
+    <p *ngIf="showEmail">{{ email }}</p>
   `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UserCardComponent {
-  name = input.required<string>();
-  email = input<string>('');
-  showEmail = input(false);
-  selected = output<string>();
+  @Input() name = '';
+  @Input() email = '';
+  @Input() showEmail = false;
+  @Output() selected = new EventEmitter<string>();
 }
 ```
 
-### Signals
+### Reactive State (RxJS)
 
 ```typescript
-const count = signal(0);
-const doubled = computed(() => count() * 2);
+const count$ = new BehaviorSubject(0);
+const doubled$ = count$.pipe(map((count) => count * 2));
 
-effect(() => {
-  console.log('Count changed:', count());
+count$.subscribe((count) => {
+  console.log('Count changed:', count);
 });
 ```
 
@@ -98,25 +96,25 @@ effect(() => {
 ```typescript
 @Injectable({ providedIn: 'root' })
 export class UserService {
-  private http = inject(HttpClient);
-  private config = inject(APP_CONFIG);
+  constructor(
+    private http: HttpClient,
+    @Inject(APP_CONFIG) private config: AppConfig
+  ) {}
 }
 ```
 
-### HTTP Resources
+### HTTP
 
 ```typescript
-userResource = httpResource<User>(() => `/api/users/${this.userId()}`);
+user$ = this.http.get<User>(`/api/users/${this.userId}`);
 ```
 
-### Signal Forms
+### Reactive Forms
 
 ```typescript
-loginModel = signal({ email: '', password: '' });
-loginForm = form(this.loginModel, (schemaPath) => {
-  required(schemaPath.email);
-  email(schemaPath.email);
-  required(schemaPath.password);
+loginForm = this.fb.group({
+  email: ['', [Validators.required, Validators.email]],
+  password: ['', Validators.required],
 });
 ```
 
@@ -124,15 +122,15 @@ loginForm = form(this.loginModel, (schemaPath) => {
 
 Contributions are welcome! Please ensure any additions:
 
-1. Target Angular v20+ patterns
+1. Target Angular 12-compatible patterns
 2. Follow the existing skill structure
 3. Include practical, working code examples
-4. Avoid deprecated patterns (NgModules, `@Input()` decorators, `*ngIf`, etc.)
+4. Avoid APIs unavailable in Angular 12 unless clearly marked as migration guidance
 
 ## Resources
 
-- [Angular Documentation](https://angular.dev)
-- [Angular AI Documentation](https://angular.dev/ai)
+- [Angular 12 Documentation](https://v12.angular.io/docs)
+- [Angular Update Guide](https://update.angular.io/)
 - [Skills.sh](https://skills.sh)
 
 ## License
