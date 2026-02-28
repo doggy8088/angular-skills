@@ -1,25 +1,26 @@
 ---
 name: angular-tooling
-description: Use Angular CLI and development tools effectively in Angular v20+ projects. Use for project setup, code generation, building, testing, and configuration. Triggers on creating new projects, generating components/services/modules, configuring builds, running tests, or optimizing production builds. Don't use for Nx workspace commands, custom Webpack configurations, or non-Angular CLI build systems like Vite standalone or esbuild direct usage.
+description: Use Angular CLI and development tools effectively in Angular 16 projects. Use for project setup, code generation, building, testing, and configuration. Triggers on creating new projects, generating components/services/modules, configuring builds, running tests, or optimizing production builds. Don't use for Nx workspace commands, custom Webpack-only pipelines, or non-Angular CLI build systems.
 ---
 
 # Angular Tooling
 
-Use Angular CLI and development tools for efficient Angular v20+ development.
+Use Angular CLI and development tools for efficient Angular 16 development.
 
 ## Project Setup
 
 ### Create New Project
 
 ```bash
-# Create new standalone project (default in v20+)
+# Create new project
 ng new my-app
 
 # With specific options
-ng new my-app --style=scss --routing --ssr=false
+ng new my-app --style=scss --routing
 
-# Skip tests
-ng new my-app --skip-tests
+# Explicit architecture choice
+ng new my-app --standalone
+ng new my-app --no-standalone
 
 # Minimal setup
 ng new my-app --minimal --inline-style --inline-template
@@ -32,13 +33,17 @@ my-app/
 ├── src/
 │   ├── app/
 │   │   ├── app.component.ts
-│   │   ├── app.config.ts
-│   │   └── app.routes.ts
+│   │   ├── app.module.ts        # NgModule-based apps
+│   │   ├── app.config.ts        # Standalone apps
+│   │   └── app.routes.ts        # If routing enabled
+│   ├── assets/
+│   ├── environments/
 │   ├── index.html
 │   ├── main.ts
+│   ├── polyfills.ts
 │   └── styles.scss
-├── public/                  # Static assets
 ├── angular.json             # CLI configuration
+├── karma.conf.js            # Unit test runner config
 ├── package.json
 ├── tsconfig.json
 └── tsconfig.app.json
@@ -87,11 +92,13 @@ ng g d directives/tooltip
 ng g pipe pipes/truncate
 ng g p pipes/date-format
 
-# Guard (functional by default)
-ng g guard guards/auth
+# Guard
+ng g guard guards/auth --functional
+ng g guard guards/auth --no-functional
 
-# Interceptor (functional by default)
-ng g interceptor interceptors/auth
+# Interceptor
+ng g interceptor interceptors/auth --functional
+ng g interceptor interceptors/auth --no-functional
 
 # Interface
 ng g interface models/user
@@ -101,14 +108,6 @@ ng g enum models/status
 
 # Class
 ng g class models/product
-```
-
-### Generate with Path Alias
-
-```bash
-# Components in feature folders
-ng g c @features/products/product-list
-ng g c @shared/ui/button
 ```
 
 ## Development Server
@@ -153,13 +152,11 @@ ng build -c production --named-chunks
 
 ```
 dist/my-app/
-├── browser/
-│   ├── index.html
-│   ├── main-[hash].js
-│   ├── polyfills-[hash].js
-│   └── styles-[hash].css
-└── server/              # If SSR enabled
-    └── main.js
+├── index.html
+├── main.[hash].js
+├── polyfills.[hash].js
+├── runtime.[hash].js
+└── styles.[hash].css
 ```
 
 ## Testing
@@ -191,7 +188,7 @@ ng e2e
 ## Linting
 
 ```bash
-# Run linter
+# Run linter (if lint target is configured, e.g., with @angular-eslint)
 ng lint
 
 # Fix auto-fixable issues
@@ -208,14 +205,14 @@ ng lint --fix
     "my-app": {
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:application",
+          "builder": "@angular-devkit/build-angular:browser",
           "options": {
             "outputPath": "dist/my-app",
             "index": "src/index.html",
-            "browser": "src/main.ts",
-            "polyfills": ["zone.js"],
+            "main": "src/main.ts",
+            "polyfills": "src/polyfills.ts",
             "tsConfig": "tsconfig.app.json",
-            "assets": ["{ \"glob\": \"**/*\", \"input\": \"public\" }"],
+            "assets": ["src/favicon.ico", "src/assets"],
             "styles": ["src/styles.scss"],
             "scripts": []
           },
@@ -235,6 +232,15 @@ ng lint --fix
               "extractLicenses": false,
               "sourceMap": true
             }
+          }
+        },
+        "test": {
+          "builder": "@angular-devkit/build-angular:karma",
+          "options": {
+            "main": "src/test.ts",
+            "polyfills": "src/polyfills.ts",
+            "tsConfig": "tsconfig.spec.json",
+            "karmaConfig": "karma.conf.js"
           }
         }
       }
@@ -298,7 +304,7 @@ ng add @angular/localize
 
 ```bash
 # Install and configure
-npm install @ngrx/signals
+npm install @ngrx/store @ngrx/effects
 
 # Some libraries have schematics
 ng add @ngrx/store
@@ -310,8 +316,8 @@ ng add @ngrx/store
 # Check for updates
 ng update
 
-# Update Angular core and CLI
-ng update @angular/core @angular/cli
+# Update to latest compatible v16 patch versions
+ng update @angular/core@16 @angular/cli@16
 
 # Update all packages
 ng update --all
@@ -326,15 +332,15 @@ ng update @angular/core @angular/cli --force
 # Build with stats
 ng build -c production --stats-json
 
-# Analyze bundle (install esbuild-visualizer)
-npx esbuild-visualizer --metadata dist/my-app/browser/stats.json --open
+# Analyze bundle (install webpack-bundle-analyzer)
+npm install -D webpack-bundle-analyzer
+npx webpack-bundle-analyzer dist/my-app/stats.json
 ```
 
 ## Caching
 
 ```bash
-# Enable persistent build cache (default in v20+)
-# Configured in angular.json:
+# Configure persistent build cache in angular.json:
 {
   "cli": {
     "cache": {
@@ -346,7 +352,7 @@ npx esbuild-visualizer --metadata dist/my-app/browser/stats.json --open
 }
 
 # Clear cache
-rm -rf .angular/cache
+npx rimraf .angular/cache
 ```
 
 For advanced configuration, see [references/tooling-patterns.md](references/tooling-patterns.md).

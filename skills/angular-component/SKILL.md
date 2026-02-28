@@ -1,141 +1,145 @@
 ---
 name: angular-component
-description: Create modern Angular standalone components following v20+ best practices. Use for building UI components with signal-based inputs/outputs, OnPush change detection, host bindings, content projection, and lifecycle hooks. Triggers on component creation, refactoring class-based inputs to signals, adding host bindings, or implementing accessible interactive components.
+description: Create Angular 16 standalone components using @Input/@Output, OnPush change detection, host bindings, content projection, and lifecycle hooks. Use for component creation, refactoring, and accessible interactive UI patterns.
 ---
 
 # Angular Component
 
-Create standalone components for Angular v20+. Components are standalone by default—do NOT set `standalone: true`.
+Create standalone components compatible with Angular 16. In Angular 16, standalone components must explicitly set `standalone: true`.
 
 ## Component Structure
 
 ```typescript
-import { Component, ChangeDetectionStrategy, input, output, computed } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+  booleanAttribute,
+} from '@angular/core';
 
 @Component({
   selector: 'app-user-card',
+  standalone: true,
+  imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'class': 'user-card',
-    '[class.active]': 'isActive()',
+    '[class.active]': 'isActive',
     '(click)': 'handleClick()',
   },
   template: `
-    <img [src]="avatarUrl()" [alt]="name() + ' avatar'" />
-    <h2>{{ name() }}</h2>
-    @if (showEmail()) {
-      <p>{{ email() }}</p>
-    }
+    <img [src]="avatarUrl" [alt]="name + ' avatar'" />
+    <h2>{{ name }}</h2>
+    <p *ngIf="showEmail">{{ email }}</p>
   `,
-  styles: `
+  styles: [`
     :host { display: block; }
     :host.active { border: 2px solid blue; }
-  `,
+  `],
 })
-export class UserCard {
-  // Required input
-  name = input.required<string>();
-  
-  // Optional input with default
-  email = input<string>('');
-  showEmail = input(false);
-  
-  // Input with transform
-  isActive = input(false, { transform: booleanAttribute });
-  
-  // Computed from inputs
-  avatarUrl = computed(() => `https://api.example.com/avatar/${this.name()}`);
-  
-  // Output
-  selected = output<string>();
-  
-  handleClick() {
-    this.selected.emit(this.name());
+export class UserCardComponent {
+  @Input({ required: true }) name!: string;
+  @Input() email = '';
+  @Input() showEmail = false;
+  @Input({ transform: booleanAttribute }) isActive = false;
+
+  @Output() selected = new EventEmitter<string>();
+
+  get avatarUrl(): string {
+    return `https://api.example.com/avatar/${this.name}`;
+  }
+
+  handleClick(): void {
+    this.selected.emit(this.name);
   }
 }
 ```
 
-## Signal Inputs
+## Inputs and Outputs
+
+Use decorator-based APIs in Angular 16:
 
 ```typescript
-// Required - must be provided by parent
-name = input.required<string>();
+import { Component, EventEmitter, Input, Output, booleanAttribute } from '@angular/core';
 
-// Optional with default value
-count = input(0);
+@Component({
+  selector: 'app-counter',
+  standalone: true,
+  template: `
+    <button type="button" (click)="decrement()">-</button>
+    <span>{{ count }}</span>
+    <button type="button" (click)="increment()">+</button>
+  `,
+})
+export class CounterComponent {
+  @Input({ required: true }) count!: number;
+  @Input('buttonSize') size: 'sm' | 'md' | 'lg' = 'md';
+  @Input({ transform: booleanAttribute }) disabled = false;
 
-// Optional without default (undefined allowed)
-label = input<string>();
+  @Output() countChange = new EventEmitter<number>();
+  @Output('change') changed = new EventEmitter<number>();
 
-// With alias for template binding
-size = input('medium', { alias: 'buttonSize' });
+  increment(): void {
+    if (!this.disabled) {
+      const next = this.count + 1;
+      this.countChange.emit(next);
+      this.changed.emit(next);
+    }
+  }
 
-// With transform function
-disabled = input(false, { transform: booleanAttribute });
-value = input(0, { transform: numberAttribute });
-```
-
-## Signal Outputs
-
-```typescript
-import { output, outputFromObservable } from '@angular/core';
-
-// Basic output
-clicked = output<void>();
-selected = output<Item>();
-
-// With alias
-valueChange = output<number>({ alias: 'change' });
-
-// From Observable (for RxJS interop)
-scroll$ = new Subject<number>();
-scrolled = outputFromObservable(this.scroll$);
-
-// Emit values
-this.clicked.emit();
-this.selected.emit(item);
+  decrement(): void {
+    if (!this.disabled) {
+      const next = this.count - 1;
+      this.countChange.emit(next);
+      this.changed.emit(next);
+    }
+  }
+}
 ```
 
 ## Host Bindings
 
-Use the `host` object in `@Component`—do NOT use `@HostBinding` or `@HostListener` decorators.
+Use the `host` object in component metadata for most host classes, attributes, and listeners.
 
 ```typescript
 @Component({
   selector: 'app-button',
+  standalone: true,
   host: {
-    // Static attributes
     'role': 'button',
-    
-    // Dynamic class bindings
-    '[class.primary]': 'variant() === "primary"',
-    '[class.disabled]': 'disabled()',
-    
-    // Dynamic style bindings
-    '[style.--btn-color]': 'color()',
-    
-    // Attribute bindings
-    '[attr.aria-disabled]': 'disabled()',
-    '[attr.tabindex]': 'disabled() ? -1 : 0',
-    
-    // Event listeners
+    '[class.primary]': 'variant === "primary"',
+    '[class.disabled]': 'disabled',
+    '[style.--btn-color]': 'color',
+    '[attr.aria-disabled]': 'disabled',
+    '[attr.tabindex]': 'disabled ? -1 : 0',
     '(click)': 'onClick($event)',
     '(keydown.enter)': 'onClick($event)',
-    '(keydown.space)': 'onClick($event)',
+    '(keydown.space)': 'onSpace($event)',
   },
-  template: `<ng-content />`,
+  template: `<ng-content></ng-content>`,
 })
-export class Button {
-  variant = input<'primary' | 'secondary'>('primary');
-  disabled = input(false, { transform: booleanAttribute });
-  color = input('#007bff');
-  
-  clicked = output<void>();
-  
-  onClick(event: Event) {
-    if (!this.disabled()) {
+export class ButtonComponent {
+  @Input() variant: 'primary' | 'secondary' = 'primary';
+  @Input({ transform: booleanAttribute }) disabled = false;
+  @Input() color = '#007bff';
+
+  @Output() clicked = new EventEmitter<void>();
+
+  onClick(event: Event): void {
+    if (!this.disabled) {
       this.clicked.emit();
+    } else {
+      event.preventDefault();
+      event.stopPropagation();
     }
+  }
+
+  onSpace(event: KeyboardEvent): void {
+    event.preventDefault();
+    this.onClick(event);
   }
 }
 ```
@@ -145,19 +149,20 @@ export class Button {
 ```typescript
 @Component({
   selector: 'app-card',
+  standalone: true,
   template: `
     <header>
-      <ng-content select="[card-header]" />
+      <ng-content select="[card-header]"></ng-content>
     </header>
     <main>
-      <ng-content />
+      <ng-content></ng-content>
     </main>
     <footer>
-      <ng-content select="[card-footer]" />
+      <ng-content select="[card-footer]"></ng-content>
     </footer>
   `,
 })
-export class Card {}
+export class CardComponent {}
 
 // Usage:
 // <app-card>
@@ -170,22 +175,32 @@ export class Card {}
 ## Lifecycle Hooks
 
 ```typescript
-import { OnDestroy, OnInit, afterNextRender, afterRender } from '@angular/core';
+import { AfterViewInit, Component, OnDestroy, OnInit } from '@angular/core';
+import { Subject, interval, takeUntil } from 'rxjs';
 
-export class My implements OnInit, OnDestroy {
-  constructor() {
-    // For DOM manipulation after render (SSR-safe)
-    afterNextRender(() => {
-      // Runs once after first render
-    });
+@Component({
+  selector: 'app-live-clock',
+  standalone: true,
+  template: `{{ now | date: 'mediumTime' }}`,
+})
+export class LiveClockComponent implements OnInit, AfterViewInit, OnDestroy {
+  now = new Date();
+  private destroy$ = new Subject<void>();
 
-    afterRender(() => {
-      // Runs after every render
-    });
+  ngOnInit(): void {
+    interval(1000)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => (this.now = new Date()));
   }
 
-  ngOnInit() { /* Component initialized */ }
-  ngOnDestroy() { /* Cleanup */ }
+  ngAfterViewInit(): void {
+    // View children are available here.
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
 }
 ```
 
@@ -201,87 +216,92 @@ Components MUST:
 ```typescript
 @Component({
   selector: 'app-toggle',
+  standalone: true,
   host: {
     'role': 'switch',
-    '[attr.aria-checked]': 'checked()',
-    '[attr.aria-label]': 'label()',
+    '[attr.aria-checked]': 'checked',
+    '[attr.aria-label]': 'label',
     'tabindex': '0',
     '(click)': 'toggle()',
     '(keydown.enter)': 'toggle()',
-    '(keydown.space)': 'toggle(); $event.preventDefault()',
+    '(keydown.space)': 'onSpace($event)',
   },
   template: `<span class="toggle-track"><span class="toggle-thumb"></span></span>`,
 })
-export class Toggle {
-  label = input.required<string>();
-  checked = input(false, { transform: booleanAttribute });
-  checkedChange = output<boolean>();
-  
-  toggle() {
-    this.checkedChange.emit(!this.checked());
+export class ToggleComponent {
+  @Input({ required: true }) label!: string;
+  @Input({ transform: booleanAttribute }) checked = false;
+
+  @Output() checkedChange = new EventEmitter<boolean>();
+
+  toggle(): void {
+    this.checkedChange.emit(!this.checked);
+  }
+
+  onSpace(event: KeyboardEvent): void {
+    event.preventDefault();
+    this.toggle();
   }
 }
 ```
 
 ## Template Syntax
 
-Use native control flow—do NOT use `*ngIf`, `*ngFor`, `*ngSwitch`.
+Use Angular 16 structural directives (`*ngIf`, `*ngFor`, `[ngSwitch]`) for control flow.
 
 ```html
 <!-- Conditionals -->
-@if (isLoading()) {
-  <app-spinner />
-} @else if (error()) {
-  <app-error [message]="error()" />
-} @else {
-  <app-content [data]="data()" />
-}
+<app-spinner *ngIf="isLoading"></app-spinner>
+<app-error *ngIf="!isLoading && error" [message]="error"></app-error>
+<app-content *ngIf="!isLoading && !error" [data]="data"></app-content>
 
 <!-- Loops -->
-@for (item of items(); track item.id) {
-  <app-item [item]="item" />
-} @empty {
+<ng-container *ngIf="items.length; else emptyState">
+  <app-item *ngFor="let item of items; trackBy: trackById" [item]="item"></app-item>
+</ng-container>
+<ng-template #emptyState>
   <p>No items found</p>
-}
+</ng-template>
 
 <!-- Switch -->
-@switch (status()) {
-  @case ('pending') { <span>Pending</span> }
-  @case ('active') { <span>Active</span> }
-  @default { <span>Unknown</span> }
-}
+<ng-container [ngSwitch]="status">
+  <span *ngSwitchCase="'pending'">Pending</span>
+  <span *ngSwitchCase="'active'">Active</span>
+  <span *ngSwitchDefault>Unknown</span>
+</ng-container>
 ```
 
 ## Class and Style Bindings
 
-Do NOT use `ngClass` or `ngStyle`. Use direct bindings:
+Use direct class/style bindings for simple dynamic styles:
 
 ```html
-<!-- Class bindings -->
-<div [class.active]="isActive()">Single class</div>
-<div [class]="classString()">Class string</div>
+<div [class.active]="isActive">Single class</div>
+<div [class]="className">Class string</div>
 
-<!-- Style bindings -->
-<div [style.color]="textColor()">Styled text</div>
-<div [style.width.px]="width()">With unit</div>
+<div [style.color]="textColor">Styled text</div>
+<div [style.width.px]="width">With unit</div>
 ```
 
 ## Images
 
-Use `NgOptimizedImage` for static images:
+Use `NgOptimizedImage` for static and template-driven images:
 
 ```typescript
 import { NgOptimizedImage } from '@angular/common';
+import { Component, Input } from '@angular/core';
 
 @Component({
+  selector: 'app-hero-image',
+  standalone: true,
   imports: [NgOptimizedImage],
   template: `
     <img ngSrc="/assets/hero.jpg" width="800" height="600" priority />
-    <img [ngSrc]="imageUrl()" width="200" height="200" />
+    <img [ngSrc]="imageUrl" width="200" height="200" alt="User avatar" />
   `,
 })
-export class Hero {
-  imageUrl = input.required<string>();
+export class HeroImageComponent {
+  @Input({ required: true }) imageUrl!: string;
 }
 ```
 
