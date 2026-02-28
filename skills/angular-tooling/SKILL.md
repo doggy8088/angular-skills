@@ -1,22 +1,25 @@
 ---
 name: angular-tooling
-description: Use Angular CLI and development tools effectively in Angular v20+ projects. Use for project setup, code generation, building, testing, and configuration. Triggers on creating new projects, generating components/services/modules, configuring builds, running tests, or optimizing production builds. Don't use for Nx workspace commands, custom Webpack configurations, or non-Angular CLI build systems like Vite standalone or esbuild direct usage.
+description: Use Angular CLI and development tools effectively in Angular 15 projects. Use for project setup, code generation, building, testing, and configuration. Triggers on creating new projects, generating components/services/modules, configuring builds, running tests, or optimizing production builds. Don't use for Nx workspace commands, custom Webpack configurations, or non-Angular CLI build systems.
 ---
 
 # Angular Tooling
 
-Use Angular CLI and development tools for efficient Angular v20+ development.
+Use Angular CLI and development tools for efficient Angular 15 development.
 
 ## Project Setup
 
 ### Create New Project
 
 ```bash
-# Create new standalone project (default in v20+)
+# Create new NgModule-based project (default in Angular 15)
 ng new my-app
 
+# Create standalone project (optional in Angular 15)
+ng new my-app --standalone
+
 # With specific options
-ng new my-app --style=scss --routing --ssr=false
+ng new my-app --style=scss --routing
 
 # Skip tests
 ng new my-app --skip-tests
@@ -32,13 +35,17 @@ my-app/
 ├── src/
 │   ├── app/
 │   │   ├── app.component.ts
-│   │   ├── app.config.ts
-│   │   └── app.routes.ts
+│   │   ├── app.module.ts
+│   │   └── app-routing.module.ts
+│   ├── assets/
+│   ├── environments/
+│   │   ├── environment.ts
+│   │   └── environment.prod.ts
 │   ├── index.html
 │   ├── main.ts
 │   └── styles.scss
-├── public/                  # Static assets
-├── angular.json             # CLI configuration
+├── angular.json
+├── karma.conf.js
 ├── package.json
 ├── tsconfig.json
 └── tsconfig.app.json
@@ -79,6 +86,9 @@ ng g s services/api --skip-tests
 ### Other Schematics
 
 ```bash
+# Module
+ng g module features/orders --routing
+
 # Directive
 ng g directive directives/highlight
 ng g d directives/tooltip
@@ -87,11 +97,13 @@ ng g d directives/tooltip
 ng g pipe pipes/truncate
 ng g p pipes/date-format
 
-# Guard (functional by default)
+# Guard
 ng g guard guards/auth
+ng g guard guards/auth --functional  # Optional functional guard
 
-# Interceptor (functional by default)
+# Interceptor
 ng g interceptor interceptors/auth
+ng g interceptor interceptors/auth --functional  # Optional functional interceptor
 
 # Interface
 ng g interface models/user
@@ -101,14 +113,6 @@ ng g enum models/status
 
 # Class
 ng g class models/product
-```
-
-### Generate with Path Alias
-
-```bash
-# Components in feature folders
-ng g c @features/products/product-list
-ng g c @shared/ui/button
 ```
 
 ## Development Server
@@ -153,13 +157,12 @@ ng build -c production --named-chunks
 
 ```
 dist/my-app/
-├── browser/
-│   ├── index.html
-│   ├── main-[hash].js
-│   ├── polyfills-[hash].js
-│   └── styles-[hash].css
-└── server/              # If SSR enabled
-    └── main.js
+├── favicon.ico
+├── index.html
+├── main.[hash].js
+├── polyfills.[hash].js
+├── runtime.[hash].js
+└── styles.[hash].css
 ```
 
 ## Testing
@@ -208,14 +211,14 @@ ng lint --fix
     "my-app": {
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:application",
+          "builder": "@angular-devkit/build-angular:browser",
           "options": {
             "outputPath": "dist/my-app",
             "index": "src/index.html",
-            "browser": "src/main.ts",
+            "main": "src/main.ts",
             "polyfills": ["zone.js"],
             "tsConfig": "tsconfig.app.json",
-            "assets": ["{ \"glob\": \"**/*\", \"input\": \"public\" }"],
+            "assets": ["src/favicon.ico", "src/assets"],
             "styles": ["src/styles.scss"],
             "scripts": []
           },
@@ -224,18 +227,19 @@ ng lint --fix
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "500kB",
-                  "maximumError": "1MB"
+                  "maximumWarning": "500kb",
+                  "maximumError": "1mb"
                 }
               ],
               "outputHashing": "all"
-            },
-            "development": {
-              "optimization": false,
-              "extractLicenses": false,
-              "sourceMap": true
             }
           }
+        },
+        "serve": {
+          "builder": "@angular-devkit/build-angular:dev-server"
+        },
+        "test": {
+          "builder": "@angular-devkit/build-angular:karma"
         }
       }
     }
@@ -287,21 +291,21 @@ ng add @angular/material
 # Add Angular PWA
 ng add @angular/pwa
 
-# Add Angular SSR
-ng add @angular/ssr
+# Add Angular Universal (SSR)
+ng add @nguniversal/express-engine
 
 # Add Angular Localize
 ng add @angular/localize
 ```
 
-### Third-Party Libraries
+### Angular Universal Commands
 
 ```bash
-# Install and configure
-npm install @ngrx/signals
+# Build server and browser bundles
+npm run build:ssr
 
-# Some libraries have schematics
-ng add @ngrx/store
+# Serve Universal app
+npm run serve:ssr
 ```
 
 ## Update Angular
@@ -315,9 +319,6 @@ ng update @angular/core @angular/cli
 
 # Update all packages
 ng update --all
-
-# Force update (skip peer dependency checks)
-ng update @angular/core @angular/cli --force
 ```
 
 ## Performance Analysis
@@ -326,21 +327,21 @@ ng update @angular/core @angular/cli --force
 # Build with stats
 ng build -c production --stats-json
 
-# Analyze bundle (install esbuild-visualizer)
-npx esbuild-visualizer --metadata dist/my-app/browser/stats.json --open
+# Analyze bundle
+npx webpack-bundle-analyzer dist/my-app/stats.json
 ```
 
 ## Caching
 
 ```bash
-# Enable persistent build cache (default in v20+)
+# Optional persistent build cache (CLI)
 # Configured in angular.json:
 {
   "cli": {
     "cache": {
       "enabled": true,
       "path": ".angular/cache",
-      "environment": "all"
+      "environment": "local"
     }
   }
 }

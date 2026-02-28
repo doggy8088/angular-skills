@@ -1,141 +1,127 @@
 ---
 name: angular-component
-description: Create modern Angular standalone components following v20+ best practices. Use for building UI components with signal-based inputs/outputs, OnPush change detection, host bindings, content projection, and lifecycle hooks. Triggers on component creation, refactoring class-based inputs to signals, adding host bindings, or implementing accessible interactive components.
+description: Create Angular 15 components using @Input/@Output (EventEmitter), lifecycle hooks, and template control flow with *ngIf/*ngFor/[ngSwitch]. Use for standalone or NgModule components, host bindings, content projection, and accessible interactive UI.
 ---
 
 # Angular Component
 
-Create standalone components for Angular v20+. Components are standalone by default—do NOT set `standalone: true`.
+Create reusable Angular 15 components using decorator-based APIs.
 
 ## Component Structure
 
 ```typescript
-import { Component, ChangeDetectionStrategy, input, output, computed } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 
 @Component({
   selector: 'app-user-card',
+  standalone: true,
+  imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'class': 'user-card',
-    '[class.active]': 'isActive()',
-    '(click)': 'handleClick()',
+    '[class.active]': 'isActive',
+    '(click)': 'onCardClick()',
   },
   template: `
-    <img [src]="avatarUrl()" [alt]="name() + ' avatar'" />
-    <h2>{{ name() }}</h2>
-    @if (showEmail()) {
-      <p>{{ email() }}</p>
-    }
+    <img [src]="avatarUrl" [alt]="name + ' avatar'" />
+    <h2>{{ name }}</h2>
+    <p *ngIf="showEmail && email">{{ email }}</p>
   `,
-  styles: `
+  styles: [`
     :host { display: block; }
-    :host.active { border: 2px solid blue; }
-  `,
+    :host.active { border: 2px solid #2563eb; }
+  `],
 })
-export class UserCard {
-  // Required input
-  name = input.required<string>();
-  
-  // Optional input with default
-  email = input<string>('');
-  showEmail = input(false);
-  
-  // Input with transform
-  isActive = input(false, { transform: booleanAttribute });
-  
-  // Computed from inputs
-  avatarUrl = computed(() => `https://api.example.com/avatar/${this.name()}`);
-  
-  // Output
-  selected = output<string>();
-  
-  handleClick() {
-    this.selected.emit(this.name());
+export class UserCardComponent {
+  @Input() name = '';
+  @Input() email: string | null = null;
+  @Input() showEmail = true;
+  @Input() isActive = false;
+
+  @Output() selected = new EventEmitter<string>();
+
+  get avatarUrl(): string {
+    return `https://api.example.com/avatar/${this.name}`;
+  }
+
+  onCardClick(): void {
+    this.selected.emit(this.name);
   }
 }
 ```
 
-## Signal Inputs
+## Inputs and Outputs
+
+Use `@Input()` and `@Output()` for component contracts.
 
 ```typescript
-// Required - must be provided by parent
-name = input.required<string>();
+import { Component, EventEmitter, Input, Output } from '@angular/core';
 
-// Optional with default value
-count = input(0);
-
-// Optional without default (undefined allowed)
-label = input<string>();
-
-// With alias for template binding
-size = input('medium', { alias: 'buttonSize' });
-
-// With transform function
-disabled = input(false, { transform: booleanAttribute });
-value = input(0, { transform: numberAttribute });
-```
-
-## Signal Outputs
-
-```typescript
-import { output, outputFromObservable } from '@angular/core';
-
-// Basic output
-clicked = output<void>();
-selected = output<Item>();
-
-// With alias
-valueChange = output<number>({ alias: 'change' });
-
-// From Observable (for RxJS interop)
-scroll$ = new Subject<number>();
-scrolled = outputFromObservable(this.scroll$);
-
-// Emit values
-this.clicked.emit();
-this.selected.emit(item);
-```
-
-## Host Bindings
-
-Use the `host` object in `@Component`—do NOT use `@HostBinding` or `@HostListener` decorators.
-
-```typescript
 @Component({
-  selector: 'app-button',
-  host: {
-    // Static attributes
-    'role': 'button',
-    
-    // Dynamic class bindings
-    '[class.primary]': 'variant() === "primary"',
-    '[class.disabled]': 'disabled()',
-    
-    // Dynamic style bindings
-    '[style.--btn-color]': 'color()',
-    
-    // Attribute bindings
-    '[attr.aria-disabled]': 'disabled()',
-    '[attr.tabindex]': 'disabled() ? -1 : 0',
-    
-    // Event listeners
-    '(click)': 'onClick($event)',
-    '(keydown.enter)': 'onClick($event)',
-    '(keydown.space)': 'onClick($event)',
-  },
-  template: `<ng-content />`,
+  selector: 'app-page-size',
+  template: `
+    <button type="button" (click)="increase()">+</button>
+    <span>{{ size }}</span>
+  `,
 })
-export class Button {
-  variant = input<'primary' | 'secondary'>('primary');
-  disabled = input(false, { transform: booleanAttribute });
-  color = input('#007bff');
-  
-  clicked = output<void>();
-  
-  onClick(event: Event) {
-    if (!this.disabled()) {
-      this.clicked.emit();
+export class PageSizeComponent {
+  @Input('initialSize') size = 10;
+  @Input() disabled = false;
+
+  @Output() sizeChange = new EventEmitter<number>();
+  @Output('change') changed = new EventEmitter<number>();
+
+  increase(): void {
+    if (this.disabled) {
+      return;
     }
+    this.size = this.size + 10;
+    this.sizeChange.emit(this.size);
+    this.changed.emit(this.size);
+  }
+}
+```
+
+For required data in Angular 15, validate in `ngOnInit` and throw a clear error when missing.
+
+## Host Bindings and Events
+
+Prefer the `host` object for straightforward host attributes and events.
+
+```typescript
+import { Component, EventEmitter, Input, Output } from '@angular/core';
+
+@Component({
+  selector: 'app-toggle',
+  host: {
+    'role': 'switch',
+    '[attr.aria-checked]': 'checked',
+    '[attr.aria-label]': 'label',
+    '[attr.tabindex]': 'disabled ? -1 : 0',
+    '[class.disabled]': 'disabled',
+    '(click)': 'toggle()',
+    '(keydown.enter)': 'toggle()',
+    '(keydown.space)': 'onSpace($event)',
+  },
+  template: `<span class="track"><span class="thumb"></span></span>`,
+})
+export class ToggleComponent {
+  @Input() label = 'Toggle';
+  @Input() checked = false;
+  @Input() disabled = false;
+
+  @Output() checkedChange = new EventEmitter<boolean>();
+
+  toggle(): void {
+    if (!this.disabled) {
+      this.checkedChange.emit(!this.checked);
+    }
+  }
+
+  onSpace(event: KeyboardEvent): void {
+    event.preventDefault();
+    this.toggle();
   }
 }
 ```
@@ -143,146 +129,118 @@ export class Button {
 ## Content Projection
 
 ```typescript
+import { Component } from '@angular/core';
+
 @Component({
   selector: 'app-card',
   template: `
-    <header>
-      <ng-content select="[card-header]" />
-    </header>
-    <main>
-      <ng-content />
-    </main>
-    <footer>
-      <ng-content select="[card-footer]" />
-    </footer>
+    <header><ng-content select="[card-header]"></ng-content></header>
+    <main><ng-content></ng-content></main>
+    <footer><ng-content select="[card-footer]"></ng-content></footer>
   `,
 })
-export class Card {}
-
-// Usage:
-// <app-card>
-//   <h2 card-header>Title</h2>
-//   <p>Main content</p>
-//   <button card-footer>Action</button>
-// </app-card>
+export class CardComponent {}
 ```
 
 ## Lifecycle Hooks
 
 ```typescript
-import { OnDestroy, OnInit, afterNextRender, afterRender } from '@angular/core';
+import { Input, OnChanges, OnDestroy, OnInit, SimpleChanges } from '@angular/core';
+import { Subscription } from 'rxjs';
 
-export class My implements OnInit, OnDestroy {
-  constructor() {
-    // For DOM manipulation after render (SSR-safe)
-    afterNextRender(() => {
-      // Runs once after first render
-    });
+export class UserDetailsComponent implements OnInit, OnChanges, OnDestroy {
+  @Input() userId = '';
 
-    afterRender(() => {
-      // Runs after every render
-    });
+  private subscription?: Subscription;
+
+  ngOnInit(): void {
+    if (!this.userId) {
+      throw new Error('userId input is required.');
+    }
+    this.subscription = this.loadUser(this.userId);
   }
 
-  ngOnInit() { /* Component initialized */ }
-  ngOnDestroy() { /* Cleanup */ }
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['userId'] && !changes['userId'].firstChange) {
+      this.subscription?.unsubscribe();
+      this.subscription = this.loadUser(this.userId);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.subscription?.unsubscribe();
+  }
+
+  private loadUser(id: string): Subscription {
+    // Replace with real data loading logic.
+    return new Subscription();
+  }
+}
+```
+
+## Template Control Flow
+
+Use structural directives available in Angular 15.
+
+```html
+<!-- Conditional -->
+<ng-container *ngIf="isLoading; else loadedBlock">
+  <app-spinner></app-spinner>
+</ng-container>
+<ng-template #loadedBlock>
+  <app-content [data]="data"></app-content>
+</ng-template>
+
+<!-- Loop -->
+<li *ngFor="let item of items; trackBy: trackById">
+  {{ item.name }}
+</li>
+
+<!-- Switch -->
+<div [ngSwitch]="status">
+  <span *ngSwitchCase="'pending'">Pending</span>
+  <span *ngSwitchCase="'active'">Active</span>
+  <span *ngSwitchDefault>Unknown</span>
+</div>
+```
+
+## Class and Style Bindings
+
+```html
+<div [class.active]="isActive">Single class</div>
+<div [class]="cardClasses">Class string</div>
+
+<div [style.color]="textColor">Styled text</div>
+<div [style.width.px]="width">Width with unit</div>
+```
+
+## Images
+
+`NgOptimizedImage` is available in Angular 15 for better loading defaults.
+
+```typescript
+import { NgOptimizedImage } from '@angular/common';
+import { Component, Input } from '@angular/core';
+
+@Component({
+  selector: 'app-hero-image',
+  standalone: true,
+  imports: [NgOptimizedImage],
+  template: `
+    <img [ngSrc]="src" width="800" height="450" priority />
+  `,
+})
+export class HeroImageComponent {
+  @Input() src = '/assets/hero.jpg';
 }
 ```
 
 ## Accessibility Requirements
 
-Components MUST:
-- Pass AXE accessibility checks
-- Meet WCAG AA standards
-- Include proper ARIA attributes for interactive elements
-- Support keyboard navigation
-- Maintain visible focus indicators
-
-```typescript
-@Component({
-  selector: 'app-toggle',
-  host: {
-    'role': 'switch',
-    '[attr.aria-checked]': 'checked()',
-    '[attr.aria-label]': 'label()',
-    'tabindex': '0',
-    '(click)': 'toggle()',
-    '(keydown.enter)': 'toggle()',
-    '(keydown.space)': 'toggle(); $event.preventDefault()',
-  },
-  template: `<span class="toggle-track"><span class="toggle-thumb"></span></span>`,
-})
-export class Toggle {
-  label = input.required<string>();
-  checked = input(false, { transform: booleanAttribute });
-  checkedChange = output<boolean>();
-  
-  toggle() {
-    this.checkedChange.emit(!this.checked());
-  }
-}
-```
-
-## Template Syntax
-
-Use native control flow—do NOT use `*ngIf`, `*ngFor`, `*ngSwitch`.
-
-```html
-<!-- Conditionals -->
-@if (isLoading()) {
-  <app-spinner />
-} @else if (error()) {
-  <app-error [message]="error()" />
-} @else {
-  <app-content [data]="data()" />
-}
-
-<!-- Loops -->
-@for (item of items(); track item.id) {
-  <app-item [item]="item" />
-} @empty {
-  <p>No items found</p>
-}
-
-<!-- Switch -->
-@switch (status()) {
-  @case ('pending') { <span>Pending</span> }
-  @case ('active') { <span>Active</span> }
-  @default { <span>Unknown</span> }
-}
-```
-
-## Class and Style Bindings
-
-Do NOT use `ngClass` or `ngStyle`. Use direct bindings:
-
-```html
-<!-- Class bindings -->
-<div [class.active]="isActive()">Single class</div>
-<div [class]="classString()">Class string</div>
-
-<!-- Style bindings -->
-<div [style.color]="textColor()">Styled text</div>
-<div [style.width.px]="width()">With unit</div>
-```
-
-## Images
-
-Use `NgOptimizedImage` for static images:
-
-```typescript
-import { NgOptimizedImage } from '@angular/common';
-
-@Component({
-  imports: [NgOptimizedImage],
-  template: `
-    <img ngSrc="/assets/hero.jpg" width="800" height="600" priority />
-    <img [ngSrc]="imageUrl()" width="200" height="200" />
-  `,
-})
-export class Hero {
-  imageUrl = input.required<string>();
-}
-```
+Components should:
+- Meet WCAG AA contrast and keyboard requirements
+- Expose semantic roles and ARIA attributes for interactive controls
+- Keep visible focus indicators
+- Support keyboard activation for custom interactive elements
 
 For detailed patterns, see [references/component-patterns.md](references/component-patterns.md).

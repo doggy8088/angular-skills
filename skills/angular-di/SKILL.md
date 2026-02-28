@@ -1,11 +1,11 @@
 ---
 name: angular-di
-description: Implement dependency injection in Angular v20+ using inject(), injection tokens, and provider configuration. Use for service architecture, providing dependencies at different levels, creating injectable tokens, and managing singleton vs scoped services. Triggers on service creation, configuring providers, using injection tokens, or understanding DI hierarchy.
+description: Implement dependency injection in Angular 15 using constructor injection or inject(), injection tokens, and provider configuration. Use for service architecture, providing dependencies at different levels, creating injectable tokens, and managing singleton vs scoped services. Triggers on service creation, configuring providers, using injection tokens, or understanding DI hierarchy.
 ---
 
 # Angular Dependency Injection
 
-Configure and use dependency injection in Angular v20+ with `inject()` and providers.
+Configure and use dependency injection in Angular 15 with `inject()` and providers.
 
 ## Basic Injection
 
@@ -35,8 +35,9 @@ export class UserList {
 ### Injectable Services
 
 ```typescript
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { BehaviorSubject, firstValueFrom } from 'rxjs';
 
 @Injectable({
   providedIn: 'root', // Singleton at root level
@@ -44,14 +45,14 @@ import { HttpClient } from '@angular/common/http';
 export class User {
   private http = inject(HttpClient);
   
-  private users = signal<User[]>([]);
-  readonly users$ = this.users.asReadonly();
+  private usersSubject = new BehaviorSubject<User[]>([]);
+  readonly users$ = this.usersSubject.asObservable();
   
   async loadUsers() {
     const users = await firstValueFrom(
       this.http.get<User[]>('/api/users')
     );
-    this.users.set(users);
+    this.usersSubject.next(users);
   }
 }
 ```
@@ -208,7 +209,7 @@ export class Api {
   deps: [HttpClient, APP_CONFIG],
 }
 
-// Async factory (not recommended - use provideAppInitializer)
+// Async startup work should use APP_INITIALIZER instead
 {
   provide: CONFIG,
   useFactory: () => fetch('/config.json').then(r => r.json()),
@@ -313,18 +314,24 @@ export const appConfig: ApplicationConfig = {
 
 ## App Initializers
 
-Run async code before app starts using `provideAppInitializer`:
+Run async code before app starts using `APP_INITIALIZER` multi providers:
 
 ```typescript
-import { provideAppInitializer, inject } from '@angular/core';
+import { APP_INITIALIZER, ApplicationConfig } from '@angular/core';
+
+export function initializeConfig(config: Config): () => Promise<void> {
+  return () => config.loadConfig();
+}
 
 export const appConfig: ApplicationConfig = {
   providers: [
     Config,
-    provideAppInitializer(() => {
-      const configService = inject(Config);
-      return configService.loadConfig();
-    }),
+    {
+      provide: APP_INITIALIZER,
+      useFactory: initializeConfig,
+      deps: [Config],
+      multi: true,
+    },
   ],
 };
 ```
@@ -333,14 +340,18 @@ export const appConfig: ApplicationConfig = {
 
 ```typescript
 providers: [
-  provideAppInitializer(() => {
-    const config = inject(Config);
-    return config.load();
-  }),
-  provideAppInitializer(() => {
-    const auth = inject(Auth);
-    return auth.checkSession();
-  }),
+  {
+    provide: APP_INITIALIZER,
+    useFactory: (config: Config) => () => config.load(),
+    deps: [Config],
+    multi: true,
+  },
+  {
+    provide: APP_INITIALIZER,
+    useFactory: (auth: Auth) => () => auth.checkSession(),
+    deps: [Auth],
+    multi: true,
+  },
 ]
 ```
 

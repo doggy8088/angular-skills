@@ -1,302 +1,234 @@
 ---
 name: angular-signals
-description: Implement signal-based reactive state management in Angular v20+. Use for creating reactive state with signal(), derived state with computed(), dependent state with linkedSignal(), and side effects with effect(). Triggers on state management questions, converting from BehaviorSubject/Observable patterns to signals, or implementing reactive data flows.
+description: Angular 15-compatible reactive state management with RxJS. Use for feature state services and derived view models with BehaviorSubject, combineLatest, map, shareReplay, and async pipe.
 ---
 
-# Angular Signals
+# Angular 15 Reactive State (RxJS)
 
-Signals are Angular's reactive primitive for state management. They provide synchronous, fine-grained reactivity.
+Angular 15 does **not** include the Signals API.
+Use RxJS streams and the `async` pipe for reactive state.
 
-## Core Signal APIs
-
-### signal() - Writable State
-
-```typescript
-import { signal } from '@angular/core';
-
-// Create writable signal
-const count = signal(0);
-
-// Read value
-console.log(count()); // 0
-
-// Set new value
-count.set(5);
-
-// Update based on current value
-count.update(c => c + 1);
-
-// With explicit type
-const user = signal<User | null>(null);
-user.set({ id: 1, name: 'Alice' });
-```
-
-### computed() - Derived State
+## Core Store Pattern with BehaviorSubject
 
 ```typescript
-import { signal, computed } from '@angular/core';
+import { Injectable } from '@angular/core';
+import { BehaviorSubject, combineLatest } from 'rxjs';
+import { map, shareReplay } from 'rxjs/operators';
 
-const firstName = signal('John');
-const lastName = signal('Doe');
+interface Todo {
+  id: string;
+  text: string;
+  done: boolean;
+}
 
-// Derived signal - automatically updates when dependencies change
-const fullName = computed(() => `${firstName()} ${lastName()}`);
+type Filter = 'all' | 'active' | 'done';
 
-console.log(fullName()); // "John Doe"
-firstName.set('Jane');
-console.log(fullName()); // "Jane Doe"
+interface TodoState {
+  todos: Todo[];
+  filter: Filter;
+  newTodoText: string;
+}
 
-// Computed with complex logic
-const items = signal<Item[]>([]);
-const filter = signal('');
+const initialState: TodoState = {
+  todos: [],
+  filter: 'all',
+  newTodoText: '',
+};
 
-const filteredItems = computed(() => {
-  const query = filter().toLowerCase();
-  return items().filter(item => 
-    item.name.toLowerCase().includes(query)
+@Injectable({ providedIn: 'root' })
+export class TodoStateService {
+  private readonly stateSubject = new BehaviorSubject<TodoState>(initialState);
+  readonly state$ = this.stateSubject.asObservable();
+
+  readonly todos$ = this.state$.pipe(
+    map((state) => state.todos),
+    shareReplay({ bufferSize: 1, refCount: true })
   );
-});
 
-const totalPrice = computed(() => 
-  filteredItems().reduce((sum, item) => sum + item.price, 0)
-);
-```
+  readonly filter$ = this.state$.pipe(
+    map((state) => state.filter),
+    shareReplay({ bufferSize: 1, refCount: true })
+  );
 
-### linkedSignal() - Dependent State with Reset
+  readonly newTodoText$ = this.state$.pipe(
+    map((state) => state.newTodoText),
+    shareReplay({ bufferSize: 1, refCount: true })
+  );
 
-```typescript
-import { signal, linkedSignal } from '@angular/core';
+  readonly filteredTodos$ = combineLatest([this.todos$, this.filter$]).pipe(
+    map(([todos, filter]) => {
+      switch (filter) {
+        case 'active':
+          return todos.filter((todo) => !todo.done);
+        case 'done':
+          return todos.filter((todo) => todo.done);
+        default:
+          return todos;
+      }
+    }),
+    shareReplay({ bufferSize: 1, refCount: true })
+  );
 
-const options = signal(['A', 'B', 'C']);
+  readonly remainingCount$ = this.todos$.pipe(
+    map((todos) => todos.filter((todo) => !todo.done).length),
+    shareReplay({ bufferSize: 1, refCount: true })
+  );
 
-// Resets to first option when options change
-const selected = linkedSignal(() => options()[0]);
+  readonly vm$ = combineLatest([
+    this.filteredTodos$,
+    this.remainingCount$,
+    this.newTodoText$,
+    this.filter$,
+  ]).pipe(
+    map(([filteredTodos, remainingCount, newTodoText, filter]) => ({
+      filteredTodos,
+      remainingCount,
+      newTodoText,
+      filter,
+    })),
+    shareReplay({ bufferSize: 1, refCount: true })
+  );
 
-console.log(selected()); // "A"
-selected.set('B');       // User selects B
-console.log(selected()); // "B"
-options.set(['X', 'Y']); // Options change
-console.log(selected()); // "X" - auto-reset to first
+  updateNewTodoText(newTodoText: string): void {
+    this.patchState({ newTodoText });
+  }
 
-// With previous value access
-const items = signal<Item[]>([]);
+  setFilter(filter: Filter): void {
+    this.patchState({ filter });
+  }
 
-const selectedItem = linkedSignal<Item[], Item | null>({
-  source: () => items(),
-  computation: (newItems, previous) => {
-    // Try to preserve selection if item still exists
-    const prevItem = previous?.value;
-    if (prevItem && newItems.some(i => i.id === prevItem.id)) {
-      return prevItem;
+  addTodo(): void {
+    const state = this.stateSubject.value;
+    const text = state.newTodoText.trim();
+
+    if (!text) {
+      return;
     }
-    return newItems[0] ?? null;
-  },
-});
-```
 
-### effect() - Side Effects
-
-```typescript
-import { signal, effect, inject, DestroyRef } from '@angular/core';
-
-@Component({...})
-export class Search {
-  query = signal('');
-  
-  constructor() {
-    // Effect runs when query changes
-    effect(() => {
-      console.log('Search query:', this.query());
+    this.patchState({
+      todos: [...state.todos, { id: String(Date.now()), text, done: false }],
+      newTodoText: '',
     });
-    
-    // Effect with cleanup
-    effect((onCleanup) => {
-      const timer = setInterval(() => {
-        console.log('Current query:', this.query());
-      }, 1000);
-      
-      onCleanup(() => clearInterval(timer));
+  }
+
+  toggleTodo(id: string): void {
+    const state = this.stateSubject.value;
+    this.patchState({
+      todos: state.todos.map((todo) =>
+        todo.id === id ? { ...todo, done: !todo.done } : todo
+      ),
+    });
+  }
+
+  private patchState(patch: Partial<TodoState>): void {
+    this.stateSubject.next({
+      ...this.stateSubject.value,
+      ...patch,
     });
   }
 }
 ```
 
-**Effect rules:**
-- Run in injection context (constructor or with `runInInjectionContext`)
-- Automatically cleaned up when component destroys
-
-## Component State Pattern
+## Component + async Pipe
 
 ```typescript
 @Component({
   selector: 'app-todo-list',
+  templateUrl: './todo-list.component.html',
+})
+export class TodoListComponent {
+  constructor(public readonly todoState: TodoStateService) {}
+
+  onAdd(): void {
+    this.todoState.addTodo();
+  }
+
+  onToggle(id: string): void {
+    this.todoState.toggleTodo(id);
+  }
+}
+```
+
+```html
+<ng-container *ngIf="todoState.vm$ | async as vm">
+  <input
+    [ngModel]="vm.newTodoText"
+    (ngModelChange)="todoState.updateNewTodoText($event)"
+    placeholder="Add a todo"
+  />
+
+  <button (click)="onAdd()" [disabled]="!vm.newTodoText.trim()">Add</button>
+
+  <button (click)="todoState.setFilter('all')">All</button>
+  <button (click)="todoState.setFilter('active')">Active</button>
+  <button (click)="todoState.setFilter('done')">Done</button>
+
+  <ul>
+    <li *ngFor="let todo of vm.filteredTodos">
+      <label>
+        <input type="checkbox" [checked]="todo.done" (change)="onToggle(todo.id)" />
+        {{ todo.text }}
+      </label>
+    </li>
+  </ul>
+
+  <p>{{ vm.remainingCount }} remaining</p>
+</ng-container>
+```
+
+## Side Effects in Angular 15
+
+Use RxJS subscriptions for effects and always clean them up.
+
+```typescript
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { FormControl } from '@angular/forms';
+import { Subject } from 'rxjs';
+import { debounceTime, distinctUntilChanged, switchMap, takeUntil } from 'rxjs/operators';
+
+@Component({
+  selector: 'app-search',
   template: `
-    <input [value]="newTodo()" (input)="newTodo.set($any($event.target).value)" />
-    <button (click)="addTodo()" [disabled]="!canAdd()">Add</button>
-    
-    <ul>
-      @for (todo of filteredTodos(); track todo.id) {
-        <li [class.done]="todo.done">
-          {{ todo.text }}
-          <button (click)="toggleTodo(todo.id)">Toggle</button>
-        </li>
-      }
-    </ul>
-    
-    <p>{{ remaining() }} remaining</p>
+    <input [formControl]="queryControl" />
+    <pre>{{ results | json }}</pre>
   `,
 })
-export class TodoList {
-  // State
-  todos = signal<Todo[]>([]);
-  newTodo = signal('');
-  filter = signal<'all' | 'active' | 'done'>('all');
-  
-  // Derived state
-  canAdd = computed(() => this.newTodo().trim().length > 0);
-  
-  filteredTodos = computed(() => {
-    const todos = this.todos();
-    switch (this.filter()) {
-      case 'active': return todos.filter(t => !t.done);
-      case 'done': return todos.filter(t => t.done);
-      default: return todos;
-    }
-  });
-  
-  remaining = computed(() => 
-    this.todos().filter(t => !t.done).length
-  );
-  
-  // Actions
-  addTodo() {
-    const text = this.newTodo().trim();
-    if (text) {
-      this.todos.update(todos => [
-        ...todos,
-        { id: crypto.randomUUID(), text, done: false }
-      ]);
-      this.newTodo.set('');
-    }
+export class SearchComponent implements OnInit, OnDestroy {
+  readonly queryControl = new FormControl('');
+  results: Result[] = [];
+
+  private readonly destroy$ = new Subject<void>();
+
+  constructor(private readonly api: SearchApiService) {}
+
+  ngOnInit(): void {
+    this.queryControl.valueChanges
+      .pipe(
+        debounceTime(300),
+        distinctUntilChanged(),
+        switchMap((query) => this.api.search(query ?? '')),
+        takeUntil(this.destroy$)
+      )
+      .subscribe((results) => {
+        this.results = results;
+      });
   }
-  
-  toggleTodo(id: string) {
-    this.todos.update(todos =>
-      todos.map(t => t.id === id ? { ...t, done: !t.done } : t)
-    );
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 }
 ```
 
-## RxJS Interop
+## Signal-to-RxJS Mental Mapping for Angular 15
 
-### toSignal() - Observable to Signal
+| Signals concept | Angular 15 equivalent |
+|---|---|
+| Local writable state | `BehaviorSubject<T>` |
+| Derived state | `source$.pipe(map(...), shareReplay(1))` |
+| Combining derived values | `combineLatest([...]).pipe(map(...))` |
+| Side effects | `observable$.subscribe(...)` with cleanup |
+| Template reads | `observable$ | async` |
 
-```typescript
-import { toSignal } from '@angular/core/rxjs-interop';
-import { interval } from 'rxjs';
-
-@Component({...})
-export class Timer {
-  private http = inject(HttpClient);
-  
-  // From observable - requires initial value or allowUndefined
-  counter = toSignal(interval(1000), { initialValue: 0 });
-  
-  // From HTTP - undefined until loaded
-  users = toSignal(this.http.get<User[]>('/api/users'));
-  
-  // With requireSync for synchronous observables (BehaviorSubject)
-  private user$ = new BehaviorSubject<User | null>(null);
-  currentUser = toSignal(this.user$, { requireSync: true });
-}
-```
-
-### toObservable() - Signal to Observable
-
-```typescript
-import { toObservable } from '@angular/core/rxjs-interop';
-import { switchMap, debounceTime } from 'rxjs';
-
-@Component({...})
-export class Search {
-  query = signal('');
-  
-  private http = inject(HttpClient);
-  
-  // Convert signal to observable for RxJS operators
-  results = toSignal(
-    toObservable(this.query).pipe(
-      debounceTime(300),
-      switchMap(q => this.http.get<Result[]>(`/api/search?q=${q}`))
-    ),
-    { initialValue: [] }
-  );
-}
-```
-
-## Signal Equality
-
-```typescript
-// Custom equality function
-const user = signal<User>(
-  { id: 1, name: 'Alice' },
-  { equal: (a, b) => a.id === b.id }
-);
-
-// Only triggers updates when ID changes
-user.set({ id: 1, name: 'Alice Updated' }); // No update
-user.set({ id: 2, name: 'Bob' }); // Triggers update
-```
-
-## Untracked Reads
-
-```typescript
-import { untracked } from '@angular/core';
-
-const a = signal(1);
-const b = signal(2);
-
-// Only depends on 'a', not 'b'
-const result = computed(() => {
-  const aVal = a();
-  const bVal = untracked(() => b());
-  return aVal + bVal;
-});
-```
-
-## Service State Pattern
-
-```typescript
-@Injectable({ providedIn: 'root' })
-export class Auth {
-  // Private writable state
-  private _user = signal<User | null>(null);
-  private _loading = signal(false);
-  
-  // Public read-only signals
-  readonly user = this._user.asReadonly();
-  readonly loading = this._loading.asReadonly();
-  readonly isAuthenticated = computed(() => this._user() !== null);
-  
-  private http = inject(HttpClient);
-  
-  async login(credentials: Credentials): Promise<void> {
-    this._loading.set(true);
-    try {
-      const user = await firstValueFrom(
-        this.http.post<User>('/api/login', credentials)
-      );
-      this._user.set(user);
-    } finally {
-      this._loading.set(false);
-    }
-  }
-  
-  logout(): void {
-    this._user.set(null);
-  }
-}
-```
-
-For advanced patterns including resource(), see [references/signal-patterns.md](references/signal-patterns.md).
+For advanced RxJS patterns, see [references/signal-patterns.md](references/signal-patterns.md).

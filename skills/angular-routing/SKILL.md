@@ -1,11 +1,11 @@
 ---
 name: angular-routing
-description: Implement routing in Angular v20+ applications with lazy loading, functional guards, resolvers, and route parameters. Use for navigation setup, protected routes, route-based data loading, and nested routing. Triggers on route configuration, adding authentication guards, implementing lazy loading, or reading route parameters with signals.
+description: Implement routing in Angular 15 applications with lazy loading, functional guards, resolvers, and route parameters. Use for navigation setup, protected routes, route-based data loading, and nested routing. Triggers on route configuration, adding authentication guards, implementing lazy loading, or reading route parameters with ActivatedRoute.
 ---
 
 # Angular Routing
 
-Configure routing in Angular v20+ with lazy loading, functional guards, and signal-based route parameters.
+Configure routing in Angular 15 with lazy loading, functional guards, and ActivatedRoute-based route parameters.
 
 ## Basic Setup
 
@@ -82,80 +82,48 @@ export const adminRoutes: Routes = [
 
 ## Route Parameters
 
-### With Signal Inputs (Recommended)
+### Path Parameters with ActivatedRoute
 
 ```typescript
 // Route config
 { path: 'users/:id', component: UserDetail }
 
-// Component - use input() for route params
-import { Component, input, computed } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { map } from 'rxjs';
 
 @Component({
   selector: 'app-user-detail',
   template: `
-    <h1>User {{ id() }}</h1>
+    <h1>User {{ (id$ | async) ?? '' }}</h1>
   `,
 })
 export class UserDetail {
-  // Route param as signal input
-  id = input.required<string>();
-  
-  // Computed based on route param
-  userId = computed(() => parseInt(this.id(), 10));
+  private route = inject(ActivatedRoute);
+
+  id$ = this.route.paramMap.pipe(map(params => params.get('id')));
+  userId$ = this.id$.pipe(map(id => Number(id ?? 0)));
 }
 ```
 
-Enable with `withComponentInputBinding()`:
-
-```typescript
-// app.config.ts
-import { provideRouter, withComponentInputBinding } from '@angular/router';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    provideRouter(routes, withComponentInputBinding()),
-  ],
-};
-```
-
-### Query Parameters
+### Query Parameters with ActivatedRoute
 
 ```typescript
 // Route: /search?q=angular&page=1
-
-@Component({...})
-export class Search {
-  // Query params as inputs
-  q = input<string>('');
-  page = input<string>('1');
-  
-  currentPage = computed(() => parseInt(this.page(), 10));
-}
-```
-
-### With ActivatedRoute (Alternative)
-
-```typescript
 import { Component, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 
 @Component({...})
-export class UserDetail {
+export class Search {
   private route = inject(ActivatedRoute);
-  
-  // Convert route params to signal
-  id = toSignal(
-    this.route.paramMap.pipe(map(params => params.get('id'))),
-    { initialValue: null }
+
+  query$ = this.route.queryParamMap.pipe(
+    map(params => params.get('q') ?? '')
   );
-  
-  // Query params
-  query = toSignal(
-    this.route.queryParamMap.pipe(map(params => params.get('q'))),
-    { initialValue: '' }
+
+  currentPage$ = this.route.queryParamMap.pipe(
+    map(params => Number(params.get('page') ?? '1'))
   );
 }
 ```
@@ -272,10 +240,15 @@ export const userResolver: ResolveFn<User> = (route) => {
   resolve: { user: userResolver },
 }
 
-// Component - access resolved data via input
+// Component - access resolved data via ActivatedRoute
+import { Component, inject } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { map } from 'rxjs';
+
 @Component({...})
 export class UserDetail {
-  user = input.required<User>();
+  private route = inject(ActivatedRoute);
+  user$ = this.route.data.pipe(map(data => data['user'] as User));
 }
 ```
 
@@ -359,20 +332,22 @@ export class Product {
 }
 
 // Access in component
+import { Component, inject } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { map } from 'rxjs';
+
 @Component({...})
 export class AdminCmpt {
-  title = input<string>(); // From route data
-  roles = input<string[]>(); // From route data
+  private route = inject(ActivatedRoute);
+  title$ = this.route.data.pipe(map(data => data['title'] as string));
+  roles$ = this.route.data.pipe(map(data => data['roles'] as string[]));
 }
-
-// Or via ActivatedRoute
-private route = inject(ActivatedRoute);
-data = toSignal(this.route.data);
 ```
 
 ## Router Events
 
 ```typescript
+import { Component, inject } from '@angular/core';
 import { Router, NavigationStart, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs';
 
@@ -380,13 +355,13 @@ import { filter } from 'rxjs';
 export class AppMain {
   private router = inject(Router);
   
-  isNavigating = signal(false);
+  isNavigating = false;
   
   constructor() {
     this.router.events.pipe(
       filter(e => e instanceof NavigationStart || e instanceof NavigationEnd)
     ).subscribe(event => {
-      this.isNavigating.set(event instanceof NavigationStart);
+      this.isNavigating = event instanceof NavigationStart;
     });
   }
 }
