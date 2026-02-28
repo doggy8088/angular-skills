@@ -1,76 +1,78 @@
-# Vitest Setup and Migration Guide
+# Vitest Setup and Migration Guide (Angular 17)
 
-## Vitest vs Jasmine Comparison
+Angular 17's CLI defaults to Jasmine/Karma. Vitest is optional and requires a custom setup.
+
+## Jasmine/Karma vs Vitest
 
 | Feature | Vitest | Jasmine/Karma |
 |---------|--------|---------------|
-| Speed | Faster (native ESM) | Slower |
-| Watch mode | Instant feedback | Slower rebuilds |
-| Mocking | `vi.fn()`, `vi.mock()` | `jasmine.createSpy()` |
-| Assertions | `expect()` (Chai-style) | `expect()` (Jasmine) |
-| UI | Built-in UI mode | Karma browser |
-| Config | `angular.json` | `karma.conf.js` |
+| Speed | Fast ESM runner | Slower browser-based runner |
+| Mocking | `vi.fn()`, `vi.spyOn()` | `jasmine.createSpy()`, `spyOn()` |
+| Default Angular CLI support | Manual setup | Built in |
+| CI command | `vitest --run` | `ng test --watch=false` |
 
-## Migration from Jasmine to Vitest
+## Install Vitest
 
-### Spy Migration
+```bash
+npm install -D vitest jsdom @vitest/coverage-v8
+```
+
+## tsconfig.spec.json
+
+```json
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["vitest/globals"]
+  },
+  "include": ["src/**/*.spec.ts", "src/test-setup.ts"]
+}
+```
+
+## vitest.config.ts
+
+```typescript
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    include: ['src/**/*.spec.ts'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html', 'lcov'],
+    },
+  },
+});
+```
+
+## package.json Scripts
+
+```json
+{
+  "scripts": {
+    "test": "ng test",
+    "test:vitest": "vitest",
+    "test:vitest:ci": "vitest --run --coverage"
+  }
+}
+```
+
+## Migration Tips
+
+### Spies
 
 ```typescript
 // Jasmine
 const spy = jasmine.createSpy('callback');
 spy.and.returnValue('value');
-expect(spy).toHaveBeenCalledWith('arg');
 
 // Vitest
-const spy = vi.fn();
-spy.mockReturnValue('value');
-expect(spy).toHaveBeenCalledWith('arg');
+const spy = vi.fn().mockReturnValue('value');
 ```
 
-### SpyOn Migration
-
-```typescript
-// Jasmine
-spyOn(service, 'method').and.returnValue(of(data));
-
-// Vitest
-vi.spyOn(service, 'method').mockReturnValue(of(data));
-```
-
-### createSpyObj Migration
-
-```typescript
-// Jasmine
-const mockService = jasmine.createSpyObj('UserService', ['getUser', 'updateUser']);
-mockService.getUser.and.returnValue(of({ id: '1', name: 'Test' }));
-
-// Vitest
-const mockService = {
-  getUser: vi.fn(),
-  updateUser: vi.fn(),
-};
-mockService.getUser.mockReturnValue(of({ id: '1', name: 'Test' }));
-```
-
-### Async Testing Migration
-
-```typescript
-// Jasmine - using done callback
-it('should load data', (done) => {
-  service.loadData().subscribe(data => {
-    expect(data).toBeDefined();
-    done();
-  });
-});
-
-// Vitest - using async/await
-it('should load data', async () => {
-  const data = await firstValueFrom(service.loadData());
-  expect(data).toBeDefined();
-});
-```
-
-### Clock/Timer Migration
+### Timers
 
 ```typescript
 // Jasmine
@@ -84,81 +86,9 @@ vi.advanceTimersByTime(1000);
 vi.useRealTimers();
 ```
 
-## Vitest Configuration Details
-
-### Full angular.json Configuration
-
-```json
-{
-  "projects": {
-    "your-app": {
-      "architect": {
-        "test": {
-          "builder": "@angular/build:unit-test",
-          "options": {
-            "tsConfig": "tsconfig.spec.json",
-            "buildTarget": "your-app:build"
-          }
-        }
-      }
-    }
-  }
-}
-```
-
-### tsconfig.spec.json
-
-```json
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "types": ["vitest/globals"]
-  },
-  "include": ["src/**/*.spec.ts"]
-}
-```
-
-### Optional vite.config.ts
-
-For advanced configuration, create a `vite.config.ts`:
-
-```typescript
-import { defineConfig } from 'vitest/config';
-
-export default defineConfig({
-  test: {
-    globals: true,
-    environment: 'jsdom',
-    include: ['src/**/*.spec.ts'],
-    coverage: {
-      provider: 'v8',
-      reporter: ['text', 'html', 'lcov'],
-      exclude: [
-        'node_modules/',
-        'src/test-setup.ts',
-        '**/*.spec.ts',
-        '**/*.d.ts',
-      ],
-    },
-  },
-});
-```
-
 ## Running Vitest
 
 ```bash
-# Run tests
-ng test
-
-# Watch mode
-ng test --watch
-
-# Coverage
-ng test --code-coverage
-
-# Run specific file pattern
-ng test --include='**/user*.spec.ts'
-
-# CI mode (single run)
-ng test --watch=false
+npm run test:vitest
+npm run test:vitest:ci
 ```

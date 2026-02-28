@@ -1,11 +1,11 @@
 ---
 name: angular-di
-description: Implement dependency injection in Angular v20+ using inject(), injection tokens, and provider configuration. Use for service architecture, providing dependencies at different levels, creating injectable tokens, and managing singleton vs scoped services. Triggers on service creation, configuring providers, using injection tokens, or understanding DI hierarchy.
+description: Implement dependency injection in Angular v17 using inject(), injection tokens, and provider configuration. Use for service architecture, providing dependencies at different levels, creating injectable tokens, and managing singleton vs scoped services. Triggers on service creation, configuring providers, using injection tokens, or understanding DI hierarchy.
 ---
 
 # Angular Dependency Injection
 
-Configure and use dependency injection in Angular v20+ with `inject()` and providers.
+Configure and use dependency injection in Angular v17 with `inject()` and providers.
 
 ## Basic Injection
 
@@ -208,7 +208,7 @@ export class Api {
   deps: [HttpClient, APP_CONFIG],
 }
 
-// Async factory (not recommended - use provideAppInitializer)
+// Async factory (not recommended - use APP_INITIALIZER)
 {
   provide: CONFIG,
   useFactory: () => fetch('/config.json').then(r => r.json()),
@@ -313,18 +313,20 @@ export const appConfig: ApplicationConfig = {
 
 ## App Initializers
 
-Run async code before app starts using `provideAppInitializer`:
+Run async code before app starts using `APP_INITIALIZER`:
 
 ```typescript
-import { provideAppInitializer, inject } from '@angular/core';
+import { APP_INITIALIZER } from '@angular/core';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     Config,
-    provideAppInitializer(() => {
-      const configService = inject(Config);
-      return configService.loadConfig();
-    }),
+    {
+      provide: APP_INITIALIZER,
+      useFactory: (configService: Config) => () => configService.loadConfig(),
+      deps: [Config],
+      multi: true,
+    },
   ],
 };
 ```
@@ -333,14 +335,18 @@ export const appConfig: ApplicationConfig = {
 
 ```typescript
 providers: [
-  provideAppInitializer(() => {
-    const config = inject(Config);
-    return config.load();
-  }),
-  provideAppInitializer(() => {
-    const auth = inject(Auth);
-    return auth.checkSession();
-  }),
+  {
+    provide: APP_INITIALIZER,
+    useFactory: (config: Config) => () => config.load(),
+    deps: [Config],
+    multi: true,
+  },
+  {
+    provide: APP_INITIALIZER,
+    useFactory: (auth: Auth) => () => auth.checkSession(),
+    deps: [Auth],
+    multi: true,
+  },
 ]
 ```
 

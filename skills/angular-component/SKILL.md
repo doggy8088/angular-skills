@@ -1,18 +1,19 @@
 ---
 name: angular-component
-description: Create modern Angular standalone components following v20+ best practices. Use for building UI components with signal-based inputs/outputs, OnPush change detection, host bindings, content projection, and lifecycle hooks. Triggers on component creation, refactoring class-based inputs to signals, adding host bindings, or implementing accessible interactive components.
+description: Create modern Angular standalone components following v17 best practices. Use for building UI components with signal-based inputs/outputs, OnPush change detection, host bindings, content projection, and lifecycle hooks. Triggers on component creation, refactoring class-based inputs to signals, adding host bindings, or implementing accessible interactive components.
 ---
 
 # Angular Component
 
-Create standalone components for Angular v20+. Components are standalone by default—do NOT set `standalone: true`.
+Create standalone components for Angular v17. For standalone components, set `standalone: true` explicitly.
 
 ## Component Structure
 
 ```typescript
-import { Component, ChangeDetectionStrategy, input, output, computed } from '@angular/core';
+import { Component, ChangeDetectionStrategy, booleanAttribute, computed, input, numberAttribute, output } from '@angular/core';
 
 @Component({
+  standalone: true,
   selector: 'app-user-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -78,7 +79,9 @@ value = input(0, { transform: numberAttribute });
 ## Signal Outputs
 
 ```typescript
-import { output, outputFromObservable } from '@angular/core';
+import { output } from '@angular/core';
+import { outputFromObservable } from '@angular/core/rxjs-interop';
+import { Subject } from 'rxjs';
 
 // Basic output
 clicked = output<void>();

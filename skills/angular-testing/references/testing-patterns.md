@@ -385,80 +385,78 @@ describe('AuthGuard', () => {
 
 ## Testing Forms
 
-### Testing Signal Forms
+### Testing Standalone Reactive Forms
 
 ```typescript
-import { form, FormField, required, email } from '@angular/forms/signals';
-
 @Component({
-  imports: [FormField],
+  standalone: true,
+  imports: [ReactiveFormsModule],
   template: `
-    <form (submit)="onSubmit($event)">
-      <input [formField]="loginForm.email" />
-      <input [formField]="loginForm.password" type="password" />
-      <button type="submit" [disabled]="loginForm().invalid()">Submit</button>
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <input formControlName="email" />
+      <input formControlName="password" type="password" />
+      <button type="submit" [disabled]="form.invalid">Submit</button>
     </form>
   `,
 })
-export class Login {
-  model = signal({ email: '', password: '' });
-  loginForm = form(this.model, (schemaPath) => {
-    required(schemaPath.email);
-    email(schemaPath.email);
-    required(schemaPath.password);
+export class LoginForm {
+  private fb = inject(FormBuilder);
+
+  form = this.fb.nonNullable.group({
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required, Validators.minLength(8)]],
   });
-  
+
   submitted = signal(false);
-  
-  onSubmit(event: Event) {
-    event.preventDefault();
-    if (this.loginForm().valid()) {
-      this.submitted.set(true);
+
+  submit() {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
     }
+    this.submitted.set(true);
   }
 }
 
-describe('Login', () => {
-  let fixture: ComponentFixture<Login>;
-  let component: Login;
-  
+describe('LoginForm', () => {
+  let fixture: ComponentFixture<LoginForm>;
+  let component: LoginForm;
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [Login],
+      imports: [LoginForm],
     }).compileComponents();
-    
-    fixture = TestBed.createComponent(Login);
+
+    fixture = TestBed.createComponent(LoginForm);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
-  
-  it('should be invalid when empty', () => {
-    expect(component.loginForm().invalid()).toBeTrue();
+
+  it('is invalid when empty', () => {
+    expect(component.form.invalid).toBeTrue();
   });
-  
-  it('should be valid with correct data', () => {
-    component.model.set({
+
+  it('is valid with correct data', () => {
+    component.form.setValue({
       email: 'test@example.com',
       password: 'password123',
     });
-    
-    expect(component.loginForm().valid()).toBeTrue();
+
+    expect(component.form.valid).toBeTrue();
   });
-  
-  it('should show email error for invalid email', () => {
-    component.loginForm.email().value.set('invalid');
-    fixture.detectChanges();
-    
-    expect(component.loginForm.email().invalid()).toBeTrue();
-    expect(component.loginForm.email().errors().some(e => e.kind === 'email')).toBeTrue();
-  });
-  
-  it('should disable submit button when invalid', () => {
-    const button = fixture.nativeElement.querySelector('button');
-    expect(button.disabled).toBeTrue();
+
+  it('submits valid form', () => {
+    component.form.setValue({
+      email: 'test@example.com',
+      password: 'password123',
+    });
+
+    component.submit();
+    expect(component.submitted()).toBeTrue();
   });
 });
 ```
+
 
 ### Testing Reactive Forms
 

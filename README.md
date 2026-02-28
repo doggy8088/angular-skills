@@ -1,6 +1,6 @@
 # Angular Skills
 
-A collection of skills for AI-assisted Angular development. These skills provide coding agents such as Claude, Gemini, OpenCode, etc with up-to-date Angular v20+ patterns, best practices, and code examples.
+A collection of skills for AI-assisted Angular development. These skills provide coding agents such as Claude, Gemini, OpenCode, etc with practical **Angular v17** patterns, best practices, and code examples.
 
 ## Installation
 
@@ -28,12 +28,12 @@ Give the GitHub repo a ⭐️!
 | [angular-component](skills/angular-component) | Standalone components with signal inputs/outputs, OnPush change detection, host bindings, content projection, and lifecycle hooks |
 | [angular-di](skills/angular-di) | Dependency injection with `inject()`, injection tokens, provider configuration, and hierarchical DI patterns |
 | [angular-directives](skills/angular-directives) | Attribute directives, structural directives for portals/overlays, and host directive composition |
-| [angular-forms](skills/angular-forms) | Signal Forms (experimental) with schema-based validation, field state management, and reactive patterns |
-| [angular-http](skills/angular-http) | Data fetching with `httpResource()`, `resource()`, HttpClient, and functional interceptors |
+| [angular-forms](skills/angular-forms) | Reactive Forms with typed form models, validators, and dynamic form patterns |
+| [angular-http](skills/angular-http) | Data fetching with `HttpClient`, RxJS streams, `toSignal()`, and functional interceptors |
 | [angular-routing](skills/angular-routing) | Routing with lazy loading, functional guards/resolvers, and signal-based route parameters |
-| [angular-signals](skills/angular-signals) | Reactive state with `signal()`, `computed()`, `linkedSignal()`, `effect()`, and RxJS interop |
-| [angular-ssr](skills/angular-ssr) | Server-side rendering, incremental hydration, prerendering, and browser-only code patterns |
-| [angular-testing](skills/angular-testing) | Testing with TestBed, component harnesses, signal testing, and OnPush component testing |
+| [angular-signals](skills/angular-signals) | Reactive state with `signal()`, `computed()`, `effect()`, and RxJS interop |
+| [angular-ssr](skills/angular-ssr) | Server-side rendering, hydration with `provideClientHydration()`, prerendering, and browser-only code patterns |
+| [angular-testing](skills/angular-testing) | Testing with TestBed, component harnesses, signal testing, and HttpClient testing tools |
 | [angular-tooling](skills/angular-tooling) | Angular CLI commands, code generation, build configuration, and workspace setup |
 
 ## Skill Structure
@@ -50,14 +50,16 @@ skills/
 
 ## Angular Version
 
-These skills target **Angular v20+** with modern defaults:
+These skills target **Angular v17** with modern, compatible defaults:
 
-- Standalone components (no `standalone: true` needed)
+- Explicit standalone declarations (`standalone: true`)
 - Signal-based inputs, outputs, and queries
 - Native control flow (`@if`, `@for`, `@switch`)
 - `inject()` function for dependency injection
 - Functional guards and interceptors
-- Signal Forms (experimental)
+- RxJS interop with `toSignal()` and `toObservable()`
+- Reactive Forms for stable production forms
+- SSR hydration with `provideClientHydration()`
 
 ## Key Patterns
 
@@ -65,6 +67,7 @@ These skills target **Angular v20+** with modern defaults:
 
 ```typescript
 @Component({
+  standalone: true,
   selector: 'app-user-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -93,30 +96,22 @@ effect(() => {
 });
 ```
 
-### Dependency Injection
+### HTTP + Signals Interop
 
 ```typescript
-@Injectable({ providedIn: 'root' })
-export class UserService {
-  private http = inject(HttpClient);
-  private config = inject(APP_CONFIG);
-}
+private userId = signal('123');
+private user$ = toObservable(this.userId).pipe(
+  switchMap(id => this.http.get<User>(`/api/users/${id}`))
+);
+user = toSignal(this.user$, { initialValue: null });
 ```
 
-### HTTP Resources
+### Reactive Forms
 
 ```typescript
-userResource = httpResource<User>(() => `/api/users/${this.userId()}`);
-```
-
-### Signal Forms
-
-```typescript
-loginModel = signal({ email: '', password: '' });
-loginForm = form(this.loginModel, (schemaPath) => {
-  required(schemaPath.email);
-  email(schemaPath.email);
-  required(schemaPath.password);
+form = this.fb.nonNullable.group({
+  email: ['', [Validators.required, Validators.email]],
+  password: ['', [Validators.required, Validators.minLength(8)]],
 });
 ```
 
@@ -124,10 +119,10 @@ loginForm = form(this.loginModel, (schemaPath) => {
 
 Contributions are welcome! Please ensure any additions:
 
-1. Target Angular v20+ patterns
+1. Target Angular v17 patterns
 2. Follow the existing skill structure
 3. Include practical, working code examples
-4. Avoid deprecated patterns (NgModules, `@Input()` decorators, `*ngIf`, etc.)
+4. Avoid deprecated patterns (NgModules for new standalone examples, `@Input()` decorators, `*ngIf`, etc.)
 
 ## Resources
 

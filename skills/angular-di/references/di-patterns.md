@@ -234,7 +234,7 @@ export class FormBody {
   selector: 'app-form-field',
   template: `...`,
 })
-export class FormField {
+export class FormSectionField {
   // Gets same instance from ancestor
   private formState = inject(FormState);
 }

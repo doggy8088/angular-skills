@@ -310,35 +310,32 @@ form.statusChanges.subscribe(status => {
 });
 ```
 
-### Unified Events (Angular v18+)
+### Form Events in Angular 17
 
 ```typescript
-import { 
-  ValueChangeEvent, StatusChangeEvent,
-  PristineChangeEvent,TouchedChangeEvent,
-  FormSubmittedEvent, FormResetEvent 
-} from '@angular/forms';
-
-form.events.subscribe(event => {
-  if (event instanceof ValueChangeEvent) {
-    console.log('Value changed:', event.value);
-  }
-  if (event instanceof StatusChangeEvent) {
-    console.log('Status changed:', event.status);
-  }
-  if (event instanceof PristineChangeEvent) {
-    console.log('Pristine changed:', event.pristine);
-  }
-  if (event instanceof TouchedChangeEvent) {
-    console.log('Touched changed:', event.touched);
-  }
-  if (event instanceof FormSubmittedEvent) {
-    console.log('Form submitted');
-  }
-  if (event instanceof FormResetEvent) {
-    console.log('Form reset');
-  }
+// Value updates
+form.valueChanges.subscribe(value => {
+  console.log('Value changed:', value);
 });
+
+// Validation state updates
+form.statusChanges.subscribe(status => {
+  console.log('Status changed:', status);
+});
+
+// Form submit/reset lifecycle stays in template handlers
+onSubmit() {
+  if (this.form.invalid) {
+    this.form.markAllAsTouched();
+    return;
+  }
+  console.log('Form submitted');
+}
+
+onReset() {
+  this.form.reset();
+  console.log('Form reset');
+}
 ```
 
 ## Error Display Pattern
