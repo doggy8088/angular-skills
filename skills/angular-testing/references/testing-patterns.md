@@ -1,7 +1,7 @@
 # Angular Testing Patterns
 
 ## Table of Contents
-- [Vitest Advanced Patterns](#vitest-advanced-patterns)
+- [Jasmine + TestBed Advanced Patterns (Angular 19)](#jasmine--testbed-advanced-patterns-angular-19)
 - [Component Harnesses](#component-harnesses)
 - [Testing Router](#testing-router)
 - [Testing Forms](#testing-forms)
@@ -9,183 +9,92 @@
 - [Testing Pipes](#testing-pipes)
 - [E2E Testing Setup](#e2e-testing-setup)
 
-## Vitest Advanced Patterns
+## Jasmine + TestBed Advanced Patterns (Angular 19)
 
-### Snapshot Testing
+Angular 19 baseline uses Jasmine/Karma with TestBed. Keep these patterns as defaults.
 
-```typescript
-import { describe, it, expect } from 'vitest';
-
-describe('UserCard', () => {
-  it('should match snapshot', () => {
-    const fixture = TestBed.createComponent(UserCard);
-    fixture.componentRef.setInput('user', { id: '1', name: 'John', email: 'john@example.com' });
-    fixture.detectChanges();
-    
-    expect(fixture.nativeElement.innerHTML).toMatchSnapshot();
-  });
-});
-```
-
-### Parameterized Tests
+### Parameterized Tests (Jasmine style)
 
 ```typescript
-import { describe, it, expect } from 'vitest';
-
 describe('Validator', () => {
-  it.each([
+  [
     { input: '', expected: false },
     { input: 'test', expected: false },
     { input: 'test@example.com', expected: true },
     { input: 'invalid@', expected: false },
-  ])('should validate email "$input" as $expected', ({ input, expected }) => {
-    expect(isValidEmail(input)).toBe(expected);
+  ].forEach(({ input, expected }) => {
+    it(`should validate "${input}" as ${expected}`, () => {
+      expect(isValidEmail(input)).toBe(expected);
+    });
   });
 });
 ```
 
-### Testing with Fake Timers
+### Testing with fakeAsync and tick
 
 ```typescript
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { fakeAsync, tick } from '@angular/core/testing';
 
 describe('Debounced Search', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-  
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-  
-  it('should debounce search input', async () => {
+  it('should debounce search input', fakeAsync(() => {
     const fixture = TestBed.createComponent(Search);
     fixture.detectChanges();
-    
+
     fixture.componentInstance.query.set('test');
-    
-    // Search not called yet
     expect(fixture.componentInstance.results()).toEqual([]);
-    
-    // Advance timers
-    vi.advanceTimersByTime(300);
-    await fixture.whenStable();
+
+    tick(300);
     fixture.detectChanges();
-    
+
     expect(fixture.componentInstance.results().length).toBeGreaterThan(0);
-  });
+  }));
 });
 ```
 
-### Module Mocking
+### Spy-based Dependency Mocks
 
 ```typescript
-import { describe, it, expect, vi } from 'vitest';
+describe('Dashboard', () => {
+  const analytics = jasmine.createSpyObj('Analytics', ['track', 'identify']);
 
-// Mock entire module
-vi.mock('./analytics.service', () => ({
-  Analytics: class {
-    track = vi.fn();
-    identify = vi.fn();
-  },
-}));
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [Dashboard],
+      providers: [{ provide: Analytics, useValue: analytics }],
+    }).compileComponents();
+  });
 
-describe('with mocked analytics', () => {
-  it('should track events', () => {
+  it('should track dashboard viewed', () => {
     const fixture = TestBed.createComponent(Dashboard);
-    const analytics = TestBed.inject(Analytics);
-    
     fixture.detectChanges();
-    
+
     expect(analytics.track).toHaveBeenCalledWith('dashboard_viewed');
   });
 });
 ```
 
-### Testing Async/Await
+### Async/Await with TestBed + HttpTestingController
 
 ```typescript
-import { describe, it, expect, vi } from 'vitest';
+import { firstValueFrom } from 'rxjs';
 
 describe('User', () => {
   it('should load user data', async () => {
     const mockUser = { id: '1', name: 'Test' };
     const httpMock = TestBed.inject(HttpTestingController);
     const service = TestBed.inject(User);
-    
-    const userPromise = service.loadUser('1');
-    
+
+    const userPromise = firstValueFrom(service.loadUser('1'));
     httpMock.expectOne('/api/users/1').flush(mockUser);
-    
-    const user = await userPromise;
-    expect(user).toEqual(mockUser);
+
+    await expectAsync(userPromise).toBeResolvedTo(mockUser);
   });
 });
 ```
 
-### Coverage Configuration
+### Shared Test Fixtures
 
 ```typescript
-// vite.config.ts
-export default defineConfig({
-  test: {
-    coverage: {
-      provider: 'v8',
-      reporter: ['text', 'html', 'lcov'],
-      exclude: [
-        'node_modules/',
-        'src/test-setup.ts',
-        '**/*.spec.ts',
-        '**/*.d.ts',
-      ],
-      thresholds: {
-        statements: 80,
-        branches: 80,
-        functions: 80,
-        lines: 80,
-      },
-    },
-  },
-});
-```
-
-### Vitest UI Mode
-
-```bash
-# Run with UI
-npx vitest --ui
-
-# Open UI at specific port
-npx vitest --ui --port 51204
-```
-
-### Concurrent Tests
-
-```typescript
-import { describe, it, expect } from 'vitest';
-
-// Run tests in this describe block concurrently
-describe.concurrent('API calls', () => {
-  it('should fetch users', async () => {
-    // ...
-  });
-  
-  it('should fetch products', async () => {
-    // ...
-  });
-  
-  it('should fetch orders', async () => {
-    // ...
-  });
-});
-```
-
-### Test Fixtures
-
-```typescript
-import { describe, it, expect, beforeEach } from 'vitest';
-
-// Shared test fixtures
 const createTestUser = (overrides = {}) => ({
   id: '1',
   name: 'Test User',
@@ -209,11 +118,15 @@ describe('Order', () => {
       createTestProduct({ id: '2', price: 20 }),
     ]);
     fixture.detectChanges();
-    
+
     expect(fixture.componentInstance.total()).toBe(30);
   });
 });
 ```
+
+### Optional Vitest Note
+
+Vitest can be used in Angular 19 via migration/custom setup, but Angular 20+ is where native `@angular/build:unit-test` support is available by default. Keep Jasmine/Karma as the baseline path unless a project explicitly migrates.
 
 ## Component Harnesses
 
@@ -385,7 +298,9 @@ describe('AuthGuard', () => {
 
 ## Testing Forms
 
-### Testing Signal Forms
+### Testing Signal Forms (Angular 21+ compatibility)
+
+Angular 19 baseline form testing should use Reactive Forms; this section is compatibility-only guidance.
 
 ```typescript
 import { form, FormField, required, email } from '@angular/forms/signals';

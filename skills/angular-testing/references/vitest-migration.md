@@ -1,15 +1,23 @@
-# Vitest Setup and Migration Guide
+# Optional Vitest Migration Guide (Angular 19 Baseline)
 
-## Vitest vs Jasmine Comparison
+## Baseline and Version Caveats
 
-| Feature | Vitest | Jasmine/Karma |
-|---------|--------|---------------|
-| Speed | Faster (native ESM) | Slower |
-| Watch mode | Instant feedback | Slower rebuilds |
-| Mocking | `vi.fn()`, `vi.mock()` | `jasmine.createSpy()` |
-| Assertions | `expect()` (Chai-style) | `expect()` (Jasmine) |
-| UI | Built-in UI mode | Karma browser |
-| Config | `angular.json` | `karma.conf.js` |
+- **Angular 19 default path:** Jasmine/Karma + TestBed (`@angular-devkit/build-angular:karma`).
+- **Vitest in Angular 19:** optional migration/custom setup, not the default CLI baseline.
+- **Angular 20+:** native Vitest builder support via `@angular/build:unit-test`.
+
+Use this guide only when a project explicitly decides to migrate away from Jasmine/Karma.
+
+## Vitest vs Jasmine/Karma
+
+| Feature | Jasmine/Karma (Angular 19 baseline) | Vitest (optional migration) |
+|---------|--------------------------------------|------------------------------|
+| Default in Angular 19 CLI | Yes | No |
+| Speed | Slower rebuilds | Faster (native ESM) |
+| Mocking | `jasmine.createSpy()` | `vi.fn()`, `vi.mock()` |
+| Assertions | Jasmine `expect()` | Vitest `expect()` |
+| Browser runner | Karma | JSDOM/browser mode options |
+| Native Angular builder | Angular 19 default | Angular 20+ (`@angular/build:unit-test`) |
 
 ## Migration from Jasmine to Vitest
 
@@ -27,7 +35,7 @@ spy.mockReturnValue('value');
 expect(spy).toHaveBeenCalledWith('arg');
 ```
 
-### SpyOn Migration
+### spyOn Migration
 
 ```typescript
 // Jasmine
@@ -55,22 +63,20 @@ mockService.getUser.mockReturnValue(of({ id: '1', name: 'Test' }));
 ### Async Testing Migration
 
 ```typescript
-// Jasmine - using done callback
-it('should load data', (done) => {
-  service.loadData().subscribe(data => {
-    expect(data).toBeDefined();
-    done();
-  });
+// Jasmine
+it('should load data', async () => {
+  const data = await firstValueFrom(service.loadData());
+  expect(data).toBeDefined();
 });
 
-// Vitest - using async/await
+// Vitest
 it('should load data', async () => {
   const data = await firstValueFrom(service.loadData());
   expect(data).toBeDefined();
 });
 ```
 
-### Clock/Timer Migration
+### Timer Migration
 
 ```typescript
 // Jasmine
@@ -84,9 +90,15 @@ vi.advanceTimersByTime(1000);
 vi.useRealTimers();
 ```
 
-## Vitest Configuration Details
+## Configuration Notes
 
-### Full angular.json Configuration
+### Angular 19 (default Jasmine/Karma)
+
+Keep `angular.json` on the Karma builder unless your team has explicitly adopted Vitest.
+
+### Angular 20+ native Vitest builder
+
+Use this only on Angular 20+:
 
 ```json
 {
@@ -106,7 +118,7 @@ vi.useRealTimers();
 }
 ```
 
-### tsconfig.spec.json
+### tsconfig.spec.json (Vitest projects)
 
 ```json
 {
@@ -120,8 +132,6 @@ vi.useRealTimers();
 
 ### Optional vite.config.ts
 
-For advanced configuration, create a `vite.config.ts`:
-
 ```typescript
 import { defineConfig } from 'vitest/config';
 
@@ -130,35 +140,15 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     include: ['src/**/*.spec.ts'],
-    coverage: {
-      provider: 'v8',
-      reporter: ['text', 'html', 'lcov'],
-      exclude: [
-        'node_modules/',
-        'src/test-setup.ts',
-        '**/*.spec.ts',
-        '**/*.d.ts',
-      ],
-    },
   },
 });
 ```
 
-## Running Vitest
+## Running Tests After Migration
 
 ```bash
-# Run tests
 ng test
-
-# Watch mode
 ng test --watch
-
-# Coverage
 ng test --code-coverage
-
-# Run specific file pattern
-ng test --include='**/user*.spec.ts'
-
-# CI mode (single run)
 ng test --watch=false
 ```

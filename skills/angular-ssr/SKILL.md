@@ -1,11 +1,11 @@
 ---
 name: angular-ssr
-description: Implement server-side rendering and hydration in Angular v20+ using @angular/ssr. Use for SSR setup, hydration strategies, prerendering static pages, and handling browser-only APIs. Triggers on SSR configuration, fixing hydration mismatches, prerendering routes, or making code SSR-compatible.
+description: Implement server-side rendering and hydration in Angular v19 using @angular/ssr. Use for SSR setup, hydration strategies, prerendering static pages, and handling browser-only APIs. Triggers on SSR configuration, fixing hydration mismatches, prerendering routes, or making code SSR-compatible.
 ---
 
 # Angular SSR
 
-Implement server-side rendering, hydration, and prerendering in Angular v20+.
+Implement server-side rendering, hydration, and prerendering in Angular v19.
 
 ## Setup
 
@@ -41,15 +41,14 @@ server.ts                       # Express server
 
 ```typescript
 import { ApplicationConfig, mergeApplicationConfig } from '@angular/core';
-import { provideServerRendering } from '@angular/platform-server';
-import { provideServerRoutesConfig } from '@angular/ssr';
+import { provideServerRendering, provideServerRouting } from '@angular/ssr';
 import { appConfig } from './app.config';
 import { serverRoutes } from './app.routes.server';
 
 const serverConfig: ApplicationConfig = {
   providers: [
     provideServerRendering(),
-    provideServerRoutesConfig(serverRoutes),
+    provideServerRouting(serverRoutes),
   ],
 };
 
@@ -114,6 +113,18 @@ export const appConfig: ApplicationConfig = {
 
 ### Incremental Hydration
 
+Enable incremental hydration in app config:
+
+```typescript
+import { provideClientHydration, withIncrementalHydration } from '@angular/platform-browser';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideClientHydration(withIncrementalHydration()),
+  ],
+};
+```
+
 Defer hydration of specific components:
 
 ```typescript
@@ -163,6 +174,8 @@ export class Post {
 ### Event Replay
 
 Capture user events before hydration completes:
+
+> In Angular 19, `withIncrementalHydration()` enables event replay automatically.
 
 ```typescript
 import { provideClientHydration, withEventReplay } from '@angular/platform-browser';

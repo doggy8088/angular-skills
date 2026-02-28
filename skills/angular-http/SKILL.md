@@ -1,15 +1,15 @@
 ---
 name: angular-http
-description: Implement HTTP data fetching in Angular v20+ using resource(), httpResource(), and HttpClient. Use for API calls, data loading with signals, request/response handling, and interceptors. Triggers on data fetching, API integration, loading states, error handling, or converting Observable-based HTTP to signal-based patterns.
+description: Implement HTTP data fetching in Angular v19 with HttpClient and interceptors as the stable baseline, plus optional experimental resource()/httpResource() patterns for signal-based reads.
 ---
 
 # Angular HTTP & Data Fetching
 
-Fetch data in Angular using signal-based `resource()`, `httpResource()`, and the traditional `HttpClient`.
+In Angular 19, use `HttpClient` and interceptors as the stable default. `resource()` and `httpResource()` are experimental options for signal-based read flows.
 
-## httpResource() - Signal-Based HTTP
+## httpResource() - Signal-Based HTTP (Experimental in Angular 19)
 
-`httpResource()` wraps HttpClient with signal-based state management:
+`httpResource()` wraps HttpClient with signal-based state management. In Angular 19 it is experimental, so keep `HttpClient` as the production baseline.
 
 ```typescript
 import { Component, signal } from '@angular/core';
@@ -85,9 +85,9 @@ userResource.set(value)   // Set local value
 userResource.update(fn)   // Update local value
 ```
 
-## resource() - Generic Async Data
+## resource() - Generic Async Data (Experimental in Angular 19)
 
-For non-HTTP async operations or custom fetch logic:
+For non-HTTP async operations or custom fetch logic when opting into experimental APIs:
 
 ```typescript
 import { resource, signal } from '@angular/core';
@@ -146,7 +146,7 @@ userResource = resource({
 // Status is 'idle' when params returns undefined
 ```
 
-## HttpClient - Traditional Approach
+## HttpClient - Stable Baseline
 
 For complex scenarios or when you need Observable operators:
 
@@ -220,6 +220,8 @@ this.http.get<User[]>('/api/users', {
 ```
 
 ## Interceptors
+
+Interceptors remain a stable, recommended baseline in Angular 19.
 
 ### Functional Interceptor (Recommended)
 

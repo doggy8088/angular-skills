@@ -1,11 +1,13 @@
 ---
 name: angular-signals
-description: Implement signal-based reactive state management in Angular v20+. Use for creating reactive state with signal(), derived state with computed(), dependent state with linkedSignal(), and side effects with effect(). Triggers on state management questions, converting from BehaviorSubject/Observable patterns to signals, or implementing reactive data flows.
+description: Implement signal-based reactive state management in Angular v19. Use signal(), computed(), linkedSignal(), and effect() for reactive state, and keep resource()/httpResource() guidance experimental.
 ---
 
 # Angular Signals
 
 Signals are Angular's reactive primitive for state management. They provide synchronous, fine-grained reactivity.
+
+For Angular 19, use `HttpClient` as the stable baseline for async server data; `resource()` / `httpResource()` patterns are experimental.
 
 ## Core Signal APIs
 
@@ -299,4 +301,4 @@ export class Auth {
 }
 ```
 
-For advanced patterns including resource(), see [references/signal-patterns.md](references/signal-patterns.md).
+For advanced patterns including experimental `resource()` usage in Angular 19, see [references/signal-patterns.md](references/signal-patterns.md).

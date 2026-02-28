@@ -1,21 +1,17 @@
 ---
 name: angular-testing
-description: Write unit and integration tests for Angular v20+ applications using Vitest or Jasmine with TestBed and modern testing patterns. Use for testing components with signals, OnPush change detection, services with inject(), and HTTP interactions. Triggers on test creation, testing signal-based components, mocking dependencies, or setting up test infrastructure. Don't use for E2E testing with Cypress or Playwright, or for testing non-Angular JavaScript/TypeScript code.
+description: Write unit and integration tests for Angular 19 applications using Jasmine/Karma + TestBed as the default baseline, with optional Vitest migration notes. Use for testing components with signals, OnPush change detection, services with inject(), and HTTP interactions. Triggers on test creation, testing signal-based components, mocking dependencies, or setting up test infrastructure. Don't use for E2E testing with Cypress or Playwright, or for testing non-Angular JavaScript/TypeScript code.
 ---
 
 # Angular Testing
 
-Test Angular v20+ applications with Vitest (recommended) or Jasmine, focusing on signal-based components and modern patterns.
+Test Angular 19 applications with Jasmine/Karma + TestBed as the baseline, while preserving modern signal-based testing patterns.
 
-## Vitest Setup (Angular v20+)
+## Default Setup (Jasmine + Karma, Angular 19)
 
-Angular v20+ has native Vitest support through the `@angular/build` package.
+Angular 19 projects use the default Karma builder with Jasmine assertions and TestBed.
 
-```bash
-npm install -D vitest jsdom
-```
-
-Configure in angular.json:
+Typical `angular.json` test target:
 
 ```json
 {
@@ -23,10 +19,10 @@ Configure in angular.json:
     "your-app": {
       "architect": {
         "test": {
-          "builder": "@angular/build:unit-test",
+          "builder": "@angular-devkit/build-angular:karma",
           "options": {
             "tsConfig": "tsconfig.spec.json",
-            "buildTarget": "your-app:build"
+            "karmaConfig": "karma.conf.js"
           }
         }
       }
@@ -43,12 +39,11 @@ ng test --watch      # Watch mode
 ng test --code-coverage  # With coverage
 ```
 
-For Vitest migration from Jasmine and advanced configuration, see [references/vitest-migration.md](references/vitest-migration.md).
+Vitest is optional for Angular 19 and requires migration/setup decisions; Angular 20+ adds native Vitest builder support. See [references/vitest-migration.md](references/vitest-migration.md).
 
 ## Basic Component Test
 
 ```typescript
-import { describe, it, expect, beforeEach } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Counter } from './counter.component';
 
@@ -271,21 +266,17 @@ describe('UserService', () => {
 
 ## Mocking Dependencies
 
-### Using Vitest Mocks
+### Using Jasmine Spies (default)
 
 ```typescript
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-
 describe('UserProfile', () => {
-  const mockUserService = {
-    getUser: vi.fn(),
-    updateUser: vi.fn(),
-    user: signal<User | null>(null),
-  };
+  const mockUserService = jasmine.createSpyObj('UserService', ['getUser', 'updateUser']);
+  (mockUserService as any).user = signal<User | null>(null);
   
   beforeEach(async () => {
-    vi.clearAllMocks();
-    mockUserService.getUser.mockReturnValue(of({ id: '1', name: 'Test' }));
+    mockUserService.getUser.calls.reset();
+    mockUserService.updateUser.calls.reset();
+    mockUserService.getUser.and.returnValue(of({ id: '1', name: 'Test' }));
     
     await TestBed.configureTestingModule({
       imports: [UserProfile],
@@ -310,8 +301,8 @@ describe('UserProfile', () => {
 const mockAuth = {
   user: signal<User | null>(null),
   isAuthenticated: computed(() => mockAuth.user() !== null),
-  login: vi.fn(),
-  logout: vi.fn(),
+  login: jasmine.createSpy('login'),
+  logout: jasmine.createSpy('logout'),
 };
 
 beforeEach(async () => {
@@ -405,7 +396,9 @@ it('should load data', waitForAsync(() => {
 }));
 ```
 
-## Testing HTTP Resources
+## Testing HTTP Resources (Experimental in Angular 19)
+
+`httpResource()` is experimental in Angular 19; keep standard `HttpClient` + `HttpTestingController` testing as the baseline.
 
 ```typescript
 @Component({
@@ -454,4 +447,4 @@ describe('UserCmpt', () => {
 
 For advanced testing patterns including component harnesses, router testing, form testing, and directive testing, see [references/testing-patterns.md](references/testing-patterns.md).
 
-For Vitest migration from Jasmine, see [references/vitest-migration.md](references/vitest-migration.md).
+For optional Vitest migration notes (including Angular version caveats), see [references/vitest-migration.md](references/vitest-migration.md).

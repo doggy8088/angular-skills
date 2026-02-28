@@ -1,16 +1,17 @@
-# Angular Form Patterns
+# Angular Form Patterns (Angular 19 Baseline)
 
 ## Table of Contents
-- [Reactive Forms (Production-Stable)](#reactive-forms-production-stable)
+- [Reactive Forms (Angular 19 Default)](#reactive-forms-angular-19-default)
 - [Typed Reactive Forms](#typed-reactive-forms)
 - [FormBuilder Patterns](#formbuilder-patterns)
 - [Dynamic Forms with FormArray](#dynamic-forms-with-formarray)
 - [Custom Validators](#custom-validators)
 - [Form State Management](#form-state-management)
+- [Compatibility Note: Signal Forms](#compatibility-note-signal-forms)
 
-## Reactive Forms (Production-Stable)
+## Reactive Forms (Angular 19 Default)
 
-For production applications requiring stability guarantees, use Reactive Forms:
+For Angular 19 applications, use Reactive Forms as the primary and recommended path:
 
 ```typescript
 import { Component, inject } from '@angular/core';
@@ -368,6 +369,11 @@ export class Form {
   }
 }
 ```
+
+## Compatibility Note: Signal Forms
+
+`@angular/forms/signals` is not part of the Angular 19 baseline guidance in this skill.
+If mentioned, treat it as Angular 21+ experimental compatibility only.
 
 ## Form Submission Pattern
 

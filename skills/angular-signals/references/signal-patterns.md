@@ -7,9 +7,9 @@
 - [Async Operations](#async-operations)
 - [Testing Signals](#testing-signals)
 
-## Resource API
+## Resource API (Experimental in Angular 19)
 
-The `resource()` API handles async data fetching with signals:
+In Angular 19, `resource()` is experimental. Use it when you explicitly opt in; keep `HttpClient` (+ RxJS or `toSignal`) as the stable baseline for most production data fetching.
 
 ```typescript
 import { resource, signal, computed } from '@angular/core';

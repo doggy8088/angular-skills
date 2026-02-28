@@ -1,6 +1,6 @@
 # Angular Skills
 
-A collection of skills for AI-assisted Angular development. These skills provide coding agents such as Claude, Gemini, OpenCode, etc with up-to-date Angular v20+ patterns, best practices, and code examples.
+A collection of skills for AI-assisted Angular development. These skills provide coding agents such as Claude, Gemini, OpenCode, etc with up-to-date Angular 19 patterns, best practices, and code examples.
 
 ## Installation
 
@@ -28,8 +28,8 @@ Give the GitHub repo a ⭐️!
 | [angular-component](skills/angular-component) | Standalone components with signal inputs/outputs, OnPush change detection, host bindings, content projection, and lifecycle hooks |
 | [angular-di](skills/angular-di) | Dependency injection with `inject()`, injection tokens, provider configuration, and hierarchical DI patterns |
 | [angular-directives](skills/angular-directives) | Attribute directives, structural directives for portals/overlays, and host directive composition |
-| [angular-forms](skills/angular-forms) | Signal Forms (experimental) with schema-based validation, field state management, and reactive patterns |
-| [angular-http](skills/angular-http) | Data fetching with `httpResource()`, `resource()`, HttpClient, and functional interceptors |
+| [angular-forms](skills/angular-forms) | Reactive Forms (typed APIs) and custom controls with `ControlValueAccessor`; Signal Forms are compatibility-only notes |
+| [angular-http](skills/angular-http) | Data fetching with HttpClient + functional interceptors as baseline, plus optional experimental `httpResource()` / `resource()` |
 | [angular-routing](skills/angular-routing) | Routing with lazy loading, functional guards/resolvers, and signal-based route parameters |
 | [angular-signals](skills/angular-signals) | Reactive state with `signal()`, `computed()`, `linkedSignal()`, `effect()`, and RxJS interop |
 | [angular-ssr](skills/angular-ssr) | Server-side rendering, incremental hydration, prerendering, and browser-only code patterns |
@@ -50,14 +50,14 @@ skills/
 
 ## Angular Version
 
-These skills target **Angular v20+** with modern defaults:
+These skills target **Angular 19** with modern defaults:
 
 - Standalone components (no `standalone: true` needed)
 - Signal-based inputs, outputs, and queries
 - Native control flow (`@if`, `@for`, `@switch`)
 - `inject()` function for dependency injection
 - Functional guards and interceptors
-- Signal Forms (experimental)
+- Typed Reactive Forms as the baseline (`NonNullableFormBuilder`, `FormGroup`, `FormArray`)
 
 ## Key Patterns
 
@@ -103,20 +103,22 @@ export class UserService {
 }
 ```
 
-### HTTP Resources
+### HTTP Resources (Experimental Opt-In)
+
+Use `HttpClient` + interceptors as the Angular 19 baseline; only opt into `httpResource()` when you explicitly choose experimental APIs.
 
 ```typescript
 userResource = httpResource<User>(() => `/api/users/${this.userId()}`);
 ```
 
-### Signal Forms
+### Reactive Forms (Baseline)
 
 ```typescript
-loginModel = signal({ email: '', password: '' });
-loginForm = form(this.loginModel, (schemaPath) => {
-  required(schemaPath.email);
-  email(schemaPath.email);
-  required(schemaPath.password);
+private fb = inject(NonNullableFormBuilder);
+
+readonly loginForm = this.fb.group({
+  email: ['', [Validators.required, Validators.email]],
+  password: ['', [Validators.required, Validators.minLength(8)]],
 });
 ```
 
@@ -124,7 +126,7 @@ loginForm = form(this.loginModel, (schemaPath) => {
 
 Contributions are welcome! Please ensure any additions:
 
-1. Target Angular v20+ patterns
+1. Target Angular 19 patterns
 2. Follow the existing skill structure
 3. Include practical, working code examples
 4. Avoid deprecated patterns (NgModules, `@Input()` decorators, `*ngIf`, etc.)

@@ -1,5 +1,7 @@
 # Angular HTTP Patterns
 
+Angular 19 baseline: use `HttpClient` + interceptors for production HTTP flows. `resource()` / `httpResource()` are experimental and best used as optional read-focused patterns.
+
 ## Table of Contents
 - [Service Layer Pattern](#service-layer-pattern)
 - [Caching Strategies](#caching-strategies)
@@ -31,7 +33,7 @@ export class User {
   // Current user ID for reactive fetching
   private currentUserId = signal<string | null>(null);
   
-  // Reactive resource that updates when currentUserId changes
+  // Reactive resource (experimental in Angular 19)
   currentUser = httpResource<User>(() => {
     const id = this.currentUserId();
     return id ? `${this.baseUrl}/${id}` : undefined;
@@ -314,10 +316,10 @@ uploadFiles(files: FileList) {
 
 ## Request Cancellation
 
-### With resource()
+### With resource() (experimental in Angular 19)
 
 ```typescript
-// resource() automatically handles cancellation via abortSignal
+// resource() (experimental) automatically handles cancellation via abortSignal
 searchResource = resource({
   params: () => ({ q: this.query() }),
   loader: async ({ params, abortSignal }) => {
@@ -378,7 +380,7 @@ export class SearchDebounced {
 
 ## Testing HTTP
 
-### Testing httpResource
+### Testing httpResource (experimental in Angular 19)
 
 ```typescript
 describe('UserCmpt', () => {

@@ -1,110 +1,110 @@
-# Angular Signal Forms - ( FormValueControl )
+# Angular Custom Form Controls (Angular 19 Baseline)
 
 ## Table of Contents
-- [Signal Form FormValueControl](#formValueControl)
+- [ControlValueAccessor (Angular 19 Default)](#controlvalueaccessor-angular-19-default)
+- [Using Custom Controls in Reactive Forms](#using-custom-controls-in-reactive-forms)
+- [Compatibility Note: FormValueControl](#compatibility-note-formvaluecontrol)
 
-## Signal Forms FormValueControl
+## ControlValueAccessor (Angular 19 Default)
 
-``` typescript 
+Use `ControlValueAccessor` to integrate custom components with Angular 19 Reactive Forms.
 
-interface  Rating {
-    rating : number
-}
-
-import { form, FormField, FormValueControl, ValidationError, WithOptionalField } from '@angular/forms/signals';
-import { MatIconModule } from '@angular/material/icon';
-import { MatError } from '@angular/material/form-field';
-
+```typescript
+import { Component, forwardRef } from '@angular/core';
+import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 @Component({
   selector: 'app-rating',
-  imports : [MatIconModule,MatError],
   template: `
-    <div class="star-rating-container">
-      @for (star of starArray(); track $index) {
-        <mat-icon
-          (click)="rate(star)"
-          class="star-icon"
-          [class.readonly]="readonly()"
-          [class.error]="invalid()"
-          [class]="{ filled: star <= value() }"
-        >
-          {{ getStarIcon(star) }}
-        </mat-icon>
-      }
-      @if (errors().at(0)?.message) {
-        <mat-error>
-          {{ errors().at(0)?.message }}
-        </mat-error>
+    <div class="star-rating">
+      @for (star of stars; track star) {
+        <button type="button" [disabled]="disabled" (click)="rate(star)">
+          {{ star <= value ? '★' : '☆' }}
+        </button>
       }
     </div>
   `,
-  styles: ``,
+  providers: [
+    {
+      provide: NG_VALUE_ACCESSOR,
+      useExisting: forwardRef(() => RatingComponent),
+      multi: true,
+    },
+  ],
 })
-export class Rating implements FormValueControl<number> {
-  // Required: The value of the control, exposed as a two-way binding.
-  readonly value = model<number>(0);
-  // Optional: Bindings for other form control states.
-  readonly readonly = input<boolean>(false);
-  readonly invalid = input<boolean>(false);
-  readonly errors: InputSignal<readonly WithOptionalField<ValidationError>[]> = input<
-    readonly WithOptionalField<ValidationError>[]
-  >([]);
+export class RatingComponent implements ControlValueAccessor {
+  value = 0;
+  disabled = false;
+  readonly stars = [1, 2, 3, 4, 5];
 
-  starArray: Signal<number[]> = signal(
-    Array(5)
-      .fill(0)
-      .map((_, i) => i + 1),
-  );
+  private onChange: (value: number) => void = () => {};
+  private onTouched: () => void = () => {};
 
-  getStarIcon(index: number): string {
-    const floorRating = Math.floor(this.value()); 
-    if (index <= floorRating) {
-      return 'star'; // Full star
-    }  else {
-      return 'star_border'; // Empty star
-    }
+  writeValue(value: number | null): void {
+    this.value = value ?? 0;
   }
-  rate(index: number): void {
-    if (!this.readonly()) {
-      this.value.set(index);
-    }
+
+  registerOnChange(fn: (value: number) => void): void {
+    this.onChange = fn;
+  }
+
+  registerOnTouched(fn: () => void): void {
+    this.onTouched = fn;
+  }
+
+  setDisabledState(isDisabled: boolean): void {
+    this.disabled = isDisabled;
+  }
+
+  rate(star: number): void {
+    if (this.disabled) return;
+    this.value = star;
+    this.onChange(this.value);
+    this.onTouched();
   }
 }
-
-
-import { FormField } from '@angular/forms/signals';
-
-@Component({
-  selector: 'app-signal-forms',
-  imports : [FormField, Rating],
-  template: `
-   <form autocomplete="off" (submit)="submit($event)">
-     <div class="form-field">
-          <app-rating [formField]="ratingForm.rating">
-
-          </app-rating>
-          <!-- print to show the value updation -->
-          {{ratingForm.rating().value()}}
-        </div>
-   </form>
-  `,
-  styles: ``,
-})
-export class SignalForms {
-  readonly ratingModel = signal<Rating>({
-    rating: 0,
-  }); 
-
-  readonly ratingForm = form(this.ratingModel)
-
-  submit(event: Event): void {
-    event.preventDefault();
-    console.log(this.ratingForm.rating().value());
-  }
-}
-
-
-
 ```
 
+## Using Custom Controls in Reactive Forms
+
+```typescript
+import { Component, inject } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+
+@Component({
+  selector: 'app-product-review',
+  imports: [ReactiveFormsModule, RatingComponent],
+  template: `
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <app-rating formControlName="rating"></app-rating>
+
+      @if (form.controls.rating.touched && form.controls.rating.hasError('min')) {
+        <p>Rating must be at least 1.</p>
+      }
+
+      <button type="submit" [disabled]="form.invalid">Submit</button>
+    </form>
+  `,
+})
+export class ProductReviewComponent {
+  private fb = inject(NonNullableFormBuilder);
+
+  readonly form = this.fb.group({
+    rating: [0, [Validators.min(1)]],
+  });
+
+  submit(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+
+    console.log(this.form.getRawValue());
+  }
+}
+```
+
+## Compatibility Note: FormValueControl
+
+`FormValueControl` belongs to Signal Forms (`@angular/forms/signals`) and is not the Angular 19 default.
+If referenced, treat it as an Angular 21+ experimental compatibility option rather than baseline guidance.

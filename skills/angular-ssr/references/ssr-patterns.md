@@ -429,7 +429,7 @@ export const serverRoutes: ServerRoute[] = [
 
 ```typescript
 // Enable streaming for faster TTFB
-import { provideServerRendering } from '@angular/platform-server';
+import { provideServerRendering } from '@angular/ssr';
 
 const serverConfig: ApplicationConfig = {
   providers: [

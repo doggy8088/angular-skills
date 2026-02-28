@@ -80,7 +80,7 @@ ng generate my-schematics:my-component --name=test --path=src/app
 
 ### Differential Loading
 
-Automatic in v20+ - builds for modern browsers by default.
+Automatic in v19+ - builds for modern browsers by default.
 
 ```json
 // .browserslistrc
@@ -353,7 +353,7 @@ ng serve --proxy-config proxy.conf.json
 
 ## Custom Builders
 
-### Using esbuild (Default in v20+)
+### Using esbuild (Default in v19+)
 
 ```json
 {
