@@ -1,57 +1,60 @@
 ---
 name: angular-di
-description: Implement dependency injection in Angular v20+ using inject(), injection tokens, and provider configuration. Use for service architecture, providing dependencies at different levels, creating injectable tokens, and managing singleton vs scoped services. Triggers on service creation, configuring providers, using injection tokens, or understanding DI hierarchy.
+description: Implement dependency injection in Angular 11 using constructor injection, NgModule/component providers, injection tokens, and APP_INITIALIZER patterns. Use for service architecture, provider configuration, and singleton vs scoped services.
 ---
 
-# Angular Dependency Injection
+# Angular Dependency Injection (Angular 11)
 
-Configure and use dependency injection in Angular v20+ with `inject()` and providers.
+Configure and use dependency injection in Angular 11 with constructor injection and providers.
+
+## Angular 11 Compatibility
+
+Prefer constructor injection and NgModule/component providers. Avoid `inject()`-centric patterns and `ApplicationConfig` provider setup from newer Angular versions.
 
 ## Basic Injection
 
-### Using inject()
-
-Prefer `inject()` over constructor injection:
+### Constructor Injection (Recommended)
 
 ```typescript
-import { Component, inject } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { User } from './user.service';
+import { UserService } from './user.service';
 
 @Component({
   selector: 'app-user-list',
   template: `...`,
 })
-export class UserList {
-  // Inject dependencies
-  private http = inject(HttpClient);
-  private userService = inject(User);
-  
-  // Can use immediately
-  users = this.userService.getUsers();
+export class UserListComponent implements OnInit {
+  users: User[] = [];
+
+  constructor(
+    private http: HttpClient,
+    private userService: UserService
+  ) {}
+
+  ngOnInit(): void {
+    this.userService.getUsers().subscribe(users => {
+      this.users = users;
+    });
+  }
 }
 ```
 
 ### Injectable Services
 
 ```typescript
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
 
 @Injectable({
-  providedIn: 'root', // Singleton at root level
+  providedIn: 'root',
 })
-export class User {
-  private http = inject(HttpClient);
-  
-  private users = signal<User[]>([]);
-  readonly users$ = this.users.asReadonly();
-  
-  async loadUsers() {
-    const users = await firstValueFrom(
-      this.http.get<User[]>('/api/users')
-    );
-    this.users.set(users);
+export class UserService {
+  constructor(private http: HttpClient) {}
+
+  getUsers(): Observable<User[]> {
+    return this.http.get<User[]>('/api/users');
   }
 }
 ```
@@ -61,46 +64,44 @@ export class User {
 ### Root Level (Singleton)
 
 ```typescript
-// Recommended: providedIn
-@Injectable({
-  providedIn: 'root',
-})
-export class Auth {}
+@Injectable({ providedIn: 'root' })
+export class AuthService {}
+```
 
-// Alternative: in app.config.ts
-export const appConfig: ApplicationConfig = {
-  providers: [
-    Auth,
-  ],
-};
+```typescript
+// app.module.ts (alternative)
+import { NgModule } from '@angular/core';
+
+@NgModule({
+  providers: [AuthService],
+})
+export class AppModule {}
+```
+
+### Module Level (Feature Scope)
+
+```typescript
+import { NgModule } from '@angular/core';
+
+@NgModule({
+  providers: [AdminService],
+})
+export class AdminModule {}
 ```
 
 ### Component Level (Instance per Component)
 
 ```typescript
+import { Component } from '@angular/core';
+
 @Component({
   selector: 'app-editor',
-  providers: [EditorState], // New instance for each component
   template: `...`,
+  providers: [EditorStateService],
 })
-export class Editor {
-  private editorState = inject(EditorState);
+export class EditorComponent {
+  constructor(private editorState: EditorStateService) {}
 }
-```
-
-### Route Level
-
-```typescript
-export const routes: Routes = [
-  {
-    path: 'admin',
-    providers: [Admin], // Shared within this route tree
-    children: [
-      { path: '', component: AdminDashboard },
-      { path: 'users', component: AdminUsers },
-    ],
-  },
-];
 ```
 
 ## Injection Tokens
@@ -110,10 +111,6 @@ export const routes: Routes = [
 ```typescript
 import { InjectionToken } from '@angular/core';
 
-// Simple value token
-export const API_URL = new InjectionToken<string>('API_URL');
-
-// Object token
 export interface AppConfig {
   apiUrl: string;
   features: {
@@ -122,25 +119,16 @@ export interface AppConfig {
   };
 }
 
+export const API_URL = new InjectionToken<string>('API_URL');
 export const APP_CONFIG = new InjectionToken<AppConfig>('APP_CONFIG');
-
-// Token with factory (self-providing)
-export const WINDOW = new InjectionToken<Window>('Window', {
-  providedIn: 'root',
-  factory: () => window,
-});
-
-export const LOCAL_STORAGE = new InjectionToken<Storage>('LocalStorage', {
-  providedIn: 'root',
-  factory: () => localStorage,
-});
 ```
 
 ### Providing Token Values
 
 ```typescript
-// app.config.ts
-export const appConfig: ApplicationConfig = {
+import { NgModule } from '@angular/core';
+
+@NgModule({
   providers: [
     { provide: API_URL, useValue: 'https://api.example.com' },
     {
@@ -151,18 +139,22 @@ export const appConfig: ApplicationConfig = {
       },
     },
   ],
-};
+})
+export class AppModule {}
 ```
 
 ### Injecting Tokens
 
 ```typescript
-@Injectable({ providedIn: 'root' })
-export class Api {
-  private apiUrl = inject(API_URL);
-  private config = inject(APP_CONFIG);
-  private window = inject(WINDOW);
-  
+import { Inject, Injectable } from '@angular/core';
+
+@Injectable()
+export class ApiService {
+  constructor(
+    @Inject(API_URL) private apiUrl: string,
+    @Inject(APP_CONFIG) private config: AppConfig
+  ) {}
+
   getBaseUrl(): string {
     return this.apiUrl;
   }
@@ -174,214 +166,149 @@ export class Api {
 ### useClass
 
 ```typescript
-// Provide implementation
-{ provide: Logger, useClass: ConsoleLogger }
-
-// Conditional implementation
-{
-  provide: Logger,
-  useClass: environment.production
-    ? ProductionLogger
-    : ConsoleLogger,
-}
+{ provide: LoggerService, useClass: ConsoleLoggerService }
 ```
 
 ### useValue
 
 ```typescript
-// Static values
 { provide: API_URL, useValue: 'https://api.example.com' }
-
-// Configuration objects
-{ provide: APP_CONFIG, useValue: { theme: 'dark', language: 'en' } }
 ```
 
 ### useFactory
 
 ```typescript
-// Factory with dependencies
 {
-  provide: User,
+  provide: UserService,
   useFactory: (http: HttpClient, config: AppConfig) => {
-    return new User(http, config.apiUrl);
+    return new UserService(http, config.apiUrl);
   },
   deps: [HttpClient, APP_CONFIG],
-}
-
-// Async factory (not recommended - use provideAppInitializer)
-{
-  provide: CONFIG,
-  useFactory: () => fetch('/config.json').then(r => r.json()),
 }
 ```
 
 ### useExisting
 
 ```typescript
-// Alias to existing provider
-{ provide: AbstractLogger, useExisting: ConsoleLogger }
-
-// Multiple tokens pointing to same instance
 providers: [
-  ConsoleLogger,
-  { provide: Logger, useExisting: ConsoleLogger },
-  { provide: ErrorLogger, useExisting: ConsoleLogger },
+  ConsoleLoggerService,
+  { provide: LoggerService, useExisting: ConsoleLoggerService },
+  { provide: ErrorLoggerService, useExisting: ConsoleLoggerService },
 ]
 ```
 
-## Injection Options
+## Injection Decorators
 
-### Optional Injection
-
-```typescript
-@Component({...})
-export class My {
-  // Returns null if not provided
-  private analytics = inject(Analytics, { optional: true });
-  
-  trackEvent(name: string) {
-    this.analytics?.track(name);
-  }
-}
-```
-
-### Self, SkipSelf, Host
+Use constructor parameter decorators for optional and scoped lookup rules.
 
 ```typescript
-@Component({
-  providers: [Local],
-})
-export class Parent {
-  // Only look in this component's injector
-  private local = inject(Local, { self: true });
-}
+import { Host, Injectable, Optional, Self, SkipSelf } from '@angular/core';
 
-@Component({...})
-export class Child {
-  // Skip this component, look in parent
-  private parentService = inject(ParentSvc, { skipSelf: true });
-
-  // Only look up to host component
-  private hostService = inject(Host, { host: true });
+@Injectable()
+export class ChildService {
+  constructor(
+    @Optional() private analytics: AnalyticsService | null,
+    @Self() private localService: LocalService,
+    @SkipSelf() private parentService: ParentService,
+    @Host() private hostService: HostService
+  ) {}
 }
 ```
 
 ## Multi Providers
 
-Collect multiple values for same token:
+```typescript
+import { InjectionToken, NgModule } from '@angular/core';
+
+export const VALIDATORS = new InjectionToken<Validator[]>('VALIDATORS');
+
+@NgModule({
+  providers: [
+    { provide: VALIDATORS, useClass: RequiredValidator, multi: true },
+    { provide: VALIDATORS, useClass: EmailValidator, multi: true },
+    { provide: VALIDATORS, useClass: MinLengthValidator, multi: true },
+  ],
+})
+export class SharedModule {}
+```
+
+### HTTP Interceptors (Class-Based)
 
 ```typescript
-// Token for multiple validators
-export const VALIDATORS = new InjectionToken<Validator[]>('Validators');
+import {
+  HTTP_INTERCEPTORS,
+  HttpEvent,
+  HttpHandler,
+  HttpInterceptor,
+  HttpRequest,
+} from '@angular/common/http';
+import { Injectable, NgModule } from '@angular/core';
+import { Observable } from 'rxjs';
 
-// Provide multiple values
-providers: [
-  { provide: VALIDATORS, useClass: RequiredValidator, multi: true },
-  { provide: VALIDATORS, useClass: EmailValidator, multi: true },
-  { provide: VALIDATORS, useClass: MinLengthValidator, multi: true },
-]
-
-// Inject as array
 @Injectable()
-export class Validation {
-  private validators = inject(VALIDATORS); // Validator[]
-  
-  validate(value: string): ValidationError[] {
-    return this.validators
-      .map(v => v.validate(value))
-      .filter(Boolean);
+export class AuthInterceptor implements HttpInterceptor {
+  intercept(req: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
+    const authReq = req.clone({
+      setHeaders: { Authorization: 'Bearer token' },
+    });
+
+    return next.handle(authReq);
   }
 }
+
+@NgModule({
+  providers: [{ provide: HTTP_INTERCEPTORS, useClass: AuthInterceptor, multi: true }],
+})
+export class CoreModule {}
 ```
 
-### HTTP Interceptors (Multi Provider)
+## App Initialization (APP_INITIALIZER)
+
+Run async setup before bootstrap with `APP_INITIALIZER`.
 
 ```typescript
-// Interceptors use multi providers internally
-export const appConfig: ApplicationConfig = {
+import { APP_INITIALIZER, NgModule } from '@angular/core';
+
+export function initConfig(configService: ConfigService) {
+  return () => configService.loadConfig();
+}
+
+@NgModule({
   providers: [
-    provideHttpClient(
-      withInterceptors([
-        authInterceptor,
-        loggingInterceptor,
-        errorInterceptor,
-      ])
-    ),
+    ConfigService,
+    {
+      provide: APP_INITIALIZER,
+      useFactory: initConfig,
+      deps: [ConfigService],
+      multi: true,
+    },
   ],
-};
-```
-
-## App Initializers
-
-Run async code before app starts using `provideAppInitializer`:
-
-```typescript
-import { provideAppInitializer, inject } from '@angular/core';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    Config,
-    provideAppInitializer(() => {
-      const configService = inject(Config);
-      return configService.loadConfig();
-    }),
-  ],
-};
+})
+export class AppModule {}
 ```
 
 ### Multiple Initializers
 
 ```typescript
-providers: [
-  provideAppInitializer(() => {
-    const config = inject(Config);
-    return config.load();
-  }),
-  provideAppInitializer(() => {
-    const auth = inject(Auth);
-    return auth.checkSession();
-  }),
-]
-```
-
-## Environment Injector
-
-Create injectors programmatically:
-
-```typescript
-import { createEnvironmentInjector, EnvironmentInjector, inject } from '@angular/core';
-
-@Injectable({ providedIn: 'root' })
-export class Plugin {
-  private parentInjector = inject(EnvironmentInjector);
-  
-  loadPlugin(providers: Provider[]): EnvironmentInjector {
-    return createEnvironmentInjector(providers, this.parentInjector);
-  }
-}
-```
-
-## runInInjectionContext
-
-Run code with injection context:
-
-```typescript
-import { runInInjectionContext, EnvironmentInjector, inject } from '@angular/core';
-
-@Injectable({ providedIn: 'root' })
-export class Utility {
-  private injector = inject(EnvironmentInjector);
-  
-  executeWithDI<T>(fn: () => T): T {
-    return runInInjectionContext(this.injector, fn);
-  }
+export function initAuth(authService: AuthService) {
+  return () => authService.checkSession();
 }
 
-// Usage
-utilityService.executeWithDI(() => {
-  const http = inject(HttpClient);
-  // Use http...
-});
+@NgModule({
+  providers: [
+    {
+      provide: APP_INITIALIZER,
+      useFactory: initConfig,
+      deps: [ConfigService],
+      multi: true,
+    },
+    {
+      provide: APP_INITIALIZER,
+      useFactory: initAuth,
+      deps: [AuthService],
+      multi: true,
+    },
+  ],
+})
+export class AppModule {}
 ```
-
-For advanced patterns, see [references/di-patterns.md](references/di-patterns.md).

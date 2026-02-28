@@ -1,302 +1,210 @@
 ---
 name: angular-signals
-description: Implement signal-based reactive state management in Angular v20+. Use for creating reactive state with signal(), derived state with computed(), dependent state with linkedSignal(), and side effects with effect(). Triggers on state management questions, converting from BehaviorSubject/Observable patterns to signals, or implementing reactive data flows.
+description: Implement Angular 11 reactive state with RxJS (BehaviorSubject, Observable selectors, async pipe) as the Angular 11-safe alternative to signals. Use for shared service state, derived state, side effects, and reactive UI flows. Triggers on state management questions, converting imperative state to RxJS streams, or replacing signal-style patterns in Angular 11 projects.
 ---
 
-# Angular Signals
+# Angular 11 Reactive State (RxJS)
 
-Signals are Angular's reactive primitive for state management. They provide synchronous, fine-grained reactivity.
+Angular 11 does not include `signal()`, `computed()`, `linkedSignal()`, or `effect()`.
+Use RxJS (`BehaviorSubject`, `Subject`, `Observable`) for reactive state management.
 
-## Core Signal APIs
+## Core RxJS State APIs
 
-### signal() - Writable State
+### BehaviorSubject - writable state
 
 ```typescript
-import { signal } from '@angular/core';
+import { BehaviorSubject } from 'rxjs';
 
-// Create writable signal
-const count = signal(0);
+const count$ = new BehaviorSubject<number>(0);
 
-// Read value
-console.log(count()); // 0
+// Read current value synchronously
+console.log(count$.value); // 0
 
-// Set new value
-count.set(5);
+// Push a new value
+count$.next(5);
 
-// Update based on current value
-count.update(c => c + 1);
-
-// With explicit type
-const user = signal<User | null>(null);
-user.set({ id: 1, name: 'Alice' });
+// Update from current value
+count$.next(count$.value + 1);
 ```
 
-### computed() - Derived State
+### Derived state with selectors
 
 ```typescript
-import { signal, computed } from '@angular/core';
+import { BehaviorSubject, combineLatest } from 'rxjs';
+import { distinctUntilChanged, map } from 'rxjs/operators';
 
-const firstName = signal('John');
-const lastName = signal('Doe');
+interface Todo {
+  id: string;
+  text: string;
+  done: boolean;
+}
 
-// Derived signal - automatically updates when dependencies change
-const fullName = computed(() => `${firstName()} ${lastName()}`);
+const todosSubject = new BehaviorSubject<Todo[]>([]);
+const filterSubject = new BehaviorSubject<'all' | 'active' | 'done'>('all');
 
-console.log(fullName()); // "John Doe"
-firstName.set('Jane');
-console.log(fullName()); // "Jane Doe"
+const todos$ = todosSubject.asObservable();
+const filter$ = filterSubject.asObservable();
 
-// Computed with complex logic
-const items = signal<Item[]>([]);
-const filter = signal('');
+const filteredTodos$ = combineLatest([todos$, filter$]).pipe(
+  map(([todos, filter]) => {
+    if (filter === 'active') return todos.filter(t => !t.done);
+    if (filter === 'done') return todos.filter(t => t.done);
+    return todos;
+  })
+);
 
-const filteredItems = computed(() => {
-  const query = filter().toLowerCase();
-  return items().filter(item => 
-    item.name.toLowerCase().includes(query)
-  );
-});
-
-const totalPrice = computed(() => 
-  filteredItems().reduce((sum, item) => sum + item.price, 0)
+const remainingCount$ = todos$.pipe(
+  map(todos => todos.filter(t => !t.done).length),
+  distinctUntilChanged()
 );
 ```
 
-### linkedSignal() - Dependent State with Reset
+## Service State Pattern (Angular 11-safe)
 
 ```typescript
-import { signal, linkedSignal } from '@angular/core';
+import { Injectable } from '@angular/core';
+import { BehaviorSubject } from 'rxjs';
+import { distinctUntilChanged, map } from 'rxjs/operators';
 
-const options = signal(['A', 'B', 'C']);
+interface AuthState {
+  user: User | null;
+  loading: boolean;
+}
 
-// Resets to first option when options change
-const selected = linkedSignal(() => options()[0]);
+@Injectable({ providedIn: 'root' })
+export class AuthStateService {
+  private readonly stateSubject = new BehaviorSubject<AuthState>({
+    user: null,
+    loading: false
+  });
 
-console.log(selected()); // "A"
-selected.set('B');       // User selects B
-console.log(selected()); // "B"
-options.set(['X', 'Y']); // Options change
-console.log(selected()); // "X" - auto-reset to first
+  readonly state$ = this.stateSubject.asObservable();
+  readonly user$ = this.state$.pipe(map(state => state.user), distinctUntilChanged());
+  readonly loading$ = this.state$.pipe(map(state => state.loading), distinctUntilChanged());
+  readonly isAuthenticated$ = this.user$.pipe(map(user => !!user));
 
-// With previous value access
-const items = signal<Item[]>([]);
+  setUser(user: User | null): void {
+    this.patchState({ user });
+  }
 
-const selectedItem = linkedSignal<Item[], Item | null>({
-  source: () => items(),
-  computation: (newItems, previous) => {
-    // Try to preserve selection if item still exists
-    const prevItem = previous?.value;
-    if (prevItem && newItems.some(i => i.id === prevItem.id)) {
-      return prevItem;
-    }
-    return newItems[0] ?? null;
-  },
-});
-```
+  setLoading(loading: boolean): void {
+    this.patchState({ loading });
+  }
 
-### effect() - Side Effects
+  logout(): void {
+    this.patchState({ user: null, loading: false });
+  }
 
-```typescript
-import { signal, effect, inject, DestroyRef } from '@angular/core';
-
-@Component({...})
-export class Search {
-  query = signal('');
-  
-  constructor() {
-    // Effect runs when query changes
-    effect(() => {
-      console.log('Search query:', this.query());
-    });
-    
-    // Effect with cleanup
-    effect((onCleanup) => {
-      const timer = setInterval(() => {
-        console.log('Current query:', this.query());
-      }, 1000);
-      
-      onCleanup(() => clearInterval(timer));
+  private patchState(patch: Partial<AuthState>): void {
+    this.stateSubject.next({
+      ...this.stateSubject.value,
+      ...patch
     });
   }
 }
 ```
 
-**Effect rules:**
-- Run in injection context (constructor or with `runInInjectionContext`)
-- Automatically cleaned up when component destroys
-
-## Component State Pattern
+## Component Integration with async pipe
 
 ```typescript
+import { Component } from '@angular/core';
+
 @Component({
-  selector: 'app-todo-list',
+  selector: 'app-auth-status',
   template: `
-    <input [value]="newTodo()" (input)="newTodo.set($any($event.target).value)" />
-    <button (click)="addTodo()" [disabled]="!canAdd()">Add</button>
-    
-    <ul>
-      @for (todo of filteredTodos(); track todo.id) {
-        <li [class.done]="todo.done">
-          {{ todo.text }}
-          <button (click)="toggleTodo(todo.id)">Toggle</button>
-        </li>
-      }
-    </ul>
-    
-    <p>{{ remaining() }} remaining</p>
-  `,
+    <ng-container *ngIf="authState.user$ | async as user; else loggedOut">
+      <p>Welcome, {{ user.name }}</p>
+      <button type="button" (click)="authState.logout()">Logout</button>
+    </ng-container>
+
+    <ng-template #loggedOut>
+      <p>Not signed in</p>
+    </ng-template>
+  `
 })
-export class TodoList {
-  // State
-  todos = signal<Todo[]>([]);
-  newTodo = signal('');
-  filter = signal<'all' | 'active' | 'done'>('all');
-  
-  // Derived state
-  canAdd = computed(() => this.newTodo().trim().length > 0);
-  
-  filteredTodos = computed(() => {
-    const todos = this.todos();
-    switch (this.filter()) {
-      case 'active': return todos.filter(t => !t.done);
-      case 'done': return todos.filter(t => t.done);
-      default: return todos;
-    }
+export class AuthStatusComponent {
+  constructor(public authState: AuthStateService) {}
+}
+```
+
+Prefer `async` pipe in templates to avoid manual subscriptions where possible.
+
+## Side Effects and API calls
+
+```typescript
+import { HttpClient } from '@angular/common/http';
+import { Injectable } from '@angular/core';
+import { BehaviorSubject, Observable, of } from 'rxjs';
+import { catchError, finalize, tap } from 'rxjs/operators';
+
+interface UsersState {
+  users: User[];
+  loading: boolean;
+  error: string | null;
+}
+
+@Injectable({ providedIn: 'root' })
+export class UsersStateService {
+  private readonly stateSubject = new BehaviorSubject<UsersState>({
+    users: [],
+    loading: false,
+    error: null
   });
-  
-  remaining = computed(() => 
-    this.todos().filter(t => !t.done).length
-  );
-  
-  // Actions
-  addTodo() {
-    const text = this.newTodo().trim();
-    if (text) {
-      this.todos.update(todos => [
-        ...todos,
-        { id: crypto.randomUUID(), text, done: false }
-      ]);
-      this.newTodo.set('');
-    }
-  }
-  
-  toggleTodo(id: string) {
-    this.todos.update(todos =>
-      todos.map(t => t.id === id ? { ...t, done: !t.done } : t)
+
+  readonly state$ = this.stateSubject.asObservable();
+
+  constructor(private http: HttpClient) {}
+
+  loadUsers(): Observable<User[]> {
+    this.patchState({ loading: true, error: null });
+
+    return this.http.get<User[]>('/api/users').pipe(
+      tap(users => this.patchState({ users })),
+      catchError(() => {
+        this.patchState({ error: 'Failed to load users' });
+        return of([]);
+      }),
+      finalize(() => this.patchState({ loading: false }))
     );
   }
-}
-```
 
-## RxJS Interop
-
-### toSignal() - Observable to Signal
-
-```typescript
-import { toSignal } from '@angular/core/rxjs-interop';
-import { interval } from 'rxjs';
-
-@Component({...})
-export class Timer {
-  private http = inject(HttpClient);
-  
-  // From observable - requires initial value or allowUndefined
-  counter = toSignal(interval(1000), { initialValue: 0 });
-  
-  // From HTTP - undefined until loaded
-  users = toSignal(this.http.get<User[]>('/api/users'));
-  
-  // With requireSync for synchronous observables (BehaviorSubject)
-  private user$ = new BehaviorSubject<User | null>(null);
-  currentUser = toSignal(this.user$, { requireSync: true });
-}
-```
-
-### toObservable() - Signal to Observable
-
-```typescript
-import { toObservable } from '@angular/core/rxjs-interop';
-import { switchMap, debounceTime } from 'rxjs';
-
-@Component({...})
-export class Search {
-  query = signal('');
-  
-  private http = inject(HttpClient);
-  
-  // Convert signal to observable for RxJS operators
-  results = toSignal(
-    toObservable(this.query).pipe(
-      debounceTime(300),
-      switchMap(q => this.http.get<Result[]>(`/api/search?q=${q}`))
-    ),
-    { initialValue: [] }
-  );
-}
-```
-
-## Signal Equality
-
-```typescript
-// Custom equality function
-const user = signal<User>(
-  { id: 1, name: 'Alice' },
-  { equal: (a, b) => a.id === b.id }
-);
-
-// Only triggers updates when ID changes
-user.set({ id: 1, name: 'Alice Updated' }); // No update
-user.set({ id: 2, name: 'Bob' }); // Triggers update
-```
-
-## Untracked Reads
-
-```typescript
-import { untracked } from '@angular/core';
-
-const a = signal(1);
-const b = signal(2);
-
-// Only depends on 'a', not 'b'
-const result = computed(() => {
-  const aVal = a();
-  const bVal = untracked(() => b());
-  return aVal + bVal;
-});
-```
-
-## Service State Pattern
-
-```typescript
-@Injectable({ providedIn: 'root' })
-export class Auth {
-  // Private writable state
-  private _user = signal<User | null>(null);
-  private _loading = signal(false);
-  
-  // Public read-only signals
-  readonly user = this._user.asReadonly();
-  readonly loading = this._loading.asReadonly();
-  readonly isAuthenticated = computed(() => this._user() !== null);
-  
-  private http = inject(HttpClient);
-  
-  async login(credentials: Credentials): Promise<void> {
-    this._loading.set(true);
-    try {
-      const user = await firstValueFrom(
-        this.http.post<User>('/api/login', credentials)
-      );
-      this._user.set(user);
-    } finally {
-      this._loading.set(false);
-    }
-  }
-  
-  logout(): void {
-    this._user.set(null);
+  private patchState(patch: Partial<UsersState>): void {
+    this.stateSubject.next({ ...this.stateSubject.value, ...patch });
   }
 }
 ```
 
-For advanced patterns including resource(), see [references/signal-patterns.md](references/signal-patterns.md).
+## Subscription cleanup pattern
+
+```typescript
+import { FormControl } from '@angular/forms';
+import { OnDestroy, OnInit } from '@angular/core';
+import { Subject } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
+
+export class SearchComponent implements OnInit, OnDestroy {
+  searchControl = new FormControl('');
+  private readonly destroy$ = new Subject<void>();
+
+  ngOnInit(): void {
+    this.searchControl.valueChanges
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(query => this.runSearch(query));
+  }
+
+  private runSearch(query: string): void {
+    console.log(query);
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+}
+```
+
+## Angular 11 compatibility rules
+
+- Use constructor DI, `BehaviorSubject`/`Observable`, and `async` pipe for reactive state.
+- Use `*ngIf`/`*ngFor` for template control flow.
+- Do not use `signal()`, `computed()`, `linkedSignal()`, `effect()`, `toSignal()`, `toObservable()`, or `resource()` APIs in Angular 11.

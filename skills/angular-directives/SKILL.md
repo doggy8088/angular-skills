@@ -1,32 +1,34 @@
 ---
 name: angular-directives
-description: Create custom directives in Angular v20+ for DOM manipulation and behavior extension. Use for attribute directives that modify element behavior/appearance, structural directives for portals/overlays, and host directives for composition. Triggers on creating reusable DOM behaviors, extending element functionality, or composing behaviors across components. Note - use native @if/@for/@switch for control flow, not custom structural directives.
+description: Create custom directives in Angular 11 for reusable DOM behavior and structural rendering. Use for attribute directives, event handling, and TemplateRef/ViewContainerRef structural directives. Use *ngIf/*ngFor/*ngSwitch for standard control flow.
 ---
 
 # Angular Directives
 
-Create custom directives for reusable DOM manipulation and behavior in Angular v20+.
+Create custom directives for reusable DOM behavior in Angular 11 applications.
 
 ## Attribute Directives
 
 Modify the appearance or behavior of an element:
 
 ```typescript
-import { Directive, input, effect, inject, ElementRef } from '@angular/core';
+import { Directive, ElementRef, Input, OnChanges, Renderer2, SimpleChanges } from '@angular/core';
 
 @Directive({
   selector: '[appHighlight]',
 })
-export class Highlight {
-  private el = inject(ElementRef<HTMLElement>);
-  
-  // Input with alias matching selector
-  color = input('yellow', { alias: 'appHighlight' });
-  
-  constructor() {
-    effect(() => {
-      this.el.nativeElement.style.backgroundColor = this.color();
-    });
+export class HighlightDirective implements OnChanges {
+  @Input('appHighlight') color = 'yellow';
+
+  constructor(
+    private el: ElementRef<HTMLElement>,
+    private renderer: Renderer2,
+  ) {}
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes.color) {
+      this.renderer.setStyle(this.el.nativeElement, 'backgroundColor', this.color || 'yellow');
+    }
   }
 }
 
@@ -34,44 +36,62 @@ export class Highlight {
 // Usage: <p appHighlight>Default yellow highlight</p>
 ```
 
-### Using host Property
+### Host Bindings and Listeners
 
-Prefer `host` over `@HostBinding`/`@HostListener`:
+Use `@HostBinding`/`@HostListener` to manage host attributes and events:
 
 ```typescript
+import { Directive, ElementRef, HostBinding, HostListener, Input, OnDestroy, Renderer2 } from '@angular/core';
+
 @Directive({
   selector: '[appTooltip]',
-  host: {
-    '(mouseenter)': 'show()',
-    '(mouseleave)': 'hide()',
-    '[attr.aria-describedby]': 'tooltipId',
-  },
 })
-export class Tooltip {
-  text = input.required<string>({ alias: 'appTooltip' });
-  position = input<'top' | 'bottom' | 'left' | 'right'>('top');
-  
-  tooltipId = `tooltip-${crypto.randomUUID()}`;
+export class TooltipDirective implements OnDestroy {
+  @Input('appTooltip') text = '';
+  @Input() position: 'top' | 'bottom' | 'left' | 'right' = 'top';
+
+  @HostBinding('attr.aria-describedby') tooltipId: string | null = null;
+
   private tooltipEl: HTMLElement | null = null;
-  private el = inject(ElementRef<HTMLElement>);
-  
-  show() {
-    this.tooltipEl = document.createElement('div');
-    this.tooltipEl.id = this.tooltipId;
-    this.tooltipEl.className = `tooltip tooltip-${this.position()}`;
-    this.tooltipEl.textContent = this.text();
-    this.tooltipEl.setAttribute('role', 'tooltip');
-    document.body.appendChild(this.tooltipEl);
-    this.positionTooltip();
+
+  constructor(
+    private el: ElementRef<HTMLElement>,
+    private renderer: Renderer2,
+  ) {}
+
+  @HostListener('mouseenter')
+  show(): void {
+    if (!this.text || this.tooltipEl) {
+      return;
+    }
+
+    const tooltip = this.renderer.createElement('div');
+    const id = 'tooltip-' + Date.now();
+
+    this.renderer.setAttribute(tooltip, 'id', id);
+    this.renderer.setAttribute(tooltip, 'role', 'tooltip');
+    this.renderer.addClass(tooltip, 'tooltip');
+    this.renderer.addClass(tooltip, 'tooltip-' + this.position);
+    this.renderer.setProperty(tooltip, 'textContent', this.text);
+    this.renderer.appendChild(document.body, tooltip);
+
+    this.tooltipId = id;
+    this.tooltipEl = tooltip;
   }
-  
-  hide() {
-    this.tooltipEl?.remove();
+
+  @HostListener('mouseleave')
+  hide(): void {
+    if (!this.tooltipEl) {
+      return;
+    }
+
+    this.renderer.removeChild(document.body, this.tooltipEl);
     this.tooltipEl = null;
+    this.tooltipId = null;
   }
-  
-  private positionTooltip() {
-    // Position logic based on this.position() and this.el
+
+  ngOnDestroy(): void {
+    this.hide();
   }
 }
 
@@ -81,22 +101,47 @@ export class Tooltip {
 ### Class and Style Manipulation
 
 ```typescript
+import { Directive, HostBinding, Input } from '@angular/core';
+
 @Directive({
   selector: '[appButton]',
-  host: {
-    'class': 'btn',
-    '[class.btn-primary]': 'variant() === "primary"',
-    '[class.btn-secondary]': 'variant() === "secondary"',
-    '[class.btn-sm]': 'size() === "small"',
-    '[class.btn-lg]': 'size() === "large"',
-    '[class.disabled]': 'disabled()',
-    '[attr.disabled]': 'disabled() || null',
-  },
 })
-export class Button {
-  variant = input<'primary' | 'secondary'>('primary');
-  size = input<'small' | 'medium' | 'large'>('medium');
-  disabled = input(false, { transform: booleanAttribute });
+export class ButtonDirective {
+  @Input() variant: 'primary' | 'secondary' = 'primary';
+  @Input() size: 'small' | 'medium' | 'large' = 'medium';
+  @Input() disabled = false;
+
+  @HostBinding('class.btn') readonly baseClass = true;
+
+  @HostBinding('class.btn-primary')
+  get isPrimary(): boolean {
+    return this.variant === 'primary';
+  }
+
+  @HostBinding('class.btn-secondary')
+  get isSecondary(): boolean {
+    return this.variant === 'secondary';
+  }
+
+  @HostBinding('class.btn-sm')
+  get isSmall(): boolean {
+    return this.size === 'small';
+  }
+
+  @HostBinding('class.btn-lg')
+  get isLarge(): boolean {
+    return this.size === 'large';
+  }
+
+  @HostBinding('class.disabled')
+  get isDisabled(): boolean {
+    return this.disabled;
+  }
+
+  @HostBinding('attr.disabled')
+  get disabledAttr(): '' | null {
+    return this.disabled ? '' : null;
+  }
 }
 
 // Usage: <button appButton variant="primary" size="large">Click</button>
@@ -105,18 +150,18 @@ export class Button {
 ### Event Handling
 
 ```typescript
+import { Directive, ElementRef, EventEmitter, HostListener, Output } from '@angular/core';
+
 @Directive({
   selector: '[appClickOutside]',
-  host: {
-    '(document:click)': 'onDocumentClick($event)',
-  },
 })
-export class ClickOutside {
-  private el = inject(ElementRef<HTMLElement>);
-  
-  clickOutside = output<void>();
-  
-  onDocumentClick(event: MouseEvent) {
+export class ClickOutsideDirective {
+  @Output() clickOutside = new EventEmitter<void>();
+
+  constructor(private el: ElementRef<HTMLElement>) {}
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
     if (!this.el.nativeElement.contains(event.target as Node)) {
       this.clickOutside.emit();
     }
@@ -129,26 +174,26 @@ export class ClickOutside {
 ### Keyboard Shortcuts
 
 ```typescript
+import { Directive, EventEmitter, HostListener, Input, Output } from '@angular/core';
+
 @Directive({
   selector: '[appShortcut]',
-  host: {
-    '(document:keydown)': 'onKeydown($event)',
-  },
 })
-export class Shortcut {
-  key = input.required<string>({ alias: 'appShortcut' });
-  ctrl = input(false, { transform: booleanAttribute });
-  shift = input(false, { transform: booleanAttribute });
-  alt = input(false, { transform: booleanAttribute });
-  
-  triggered = output<KeyboardEvent>();
-  
-  onKeydown(event: KeyboardEvent) {
-    const keyMatch = event.key.toLowerCase() === this.key().toLowerCase();
-    const ctrlMatch = this.ctrl() ? event.ctrlKey || event.metaKey : !event.ctrlKey && !event.metaKey;
-    const shiftMatch = this.shift() ? event.shiftKey : !event.shiftKey;
-    const altMatch = this.alt() ? event.altKey : !event.altKey;
-    
+export class ShortcutDirective {
+  @Input('appShortcut') key = '';
+  @Input() ctrl = false;
+  @Input() shift = false;
+  @Input() alt = false;
+
+  @Output() triggered = new EventEmitter<KeyboardEvent>();
+
+  @HostListener('document:keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    const keyMatch = event.key.toLowerCase() === this.key.toLowerCase();
+    const ctrlMatch = this.ctrl ? event.ctrlKey || event.metaKey : !event.ctrlKey && !event.metaKey;
+    const shiftMatch = this.shift ? event.shiftKey : !event.shiftKey;
+    const altMatch = this.alt ? event.altKey : !event.altKey;
+
     if (keyMatch && ctrlMatch && shiftMatch && altMatch) {
       event.preventDefault();
       this.triggered.emit(event);
@@ -156,49 +201,52 @@ export class Shortcut {
   }
 }
 
-// Usage: <button appShortcut="s" ctrl (triggered)="save()">Save (Ctrl+S)</button>
+// Usage: <button appShortcut="s" [ctrl]="true" (triggered)="save()">Save (Ctrl+S)</button>
 ```
 
 ## Structural Directives
 
-Use structural directives for DOM manipulation beyond control flow (portals, overlays, dynamic insertion points). For conditionals and loops, use native `@if`, `@for`, `@switch`.
+Use custom structural directives for DOM manipulation beyond standard control flow. Use `*ngIf`, `*ngFor`, and `[ngSwitch]` for normal conditionals and loops.
 
 ### Portal Directive
 
 Render content in a different DOM location:
 
 ```typescript
-import { Directive, inject, TemplateRef, ViewContainerRef, OnInit, OnDestroy, input } from '@angular/core';
+import { Directive, EmbeddedViewRef, Input, OnDestroy, OnInit, TemplateRef, ViewContainerRef } from '@angular/core';
 
 @Directive({
   selector: '[appPortal]',
 })
-export class Portal implements OnInit, OnDestroy {
-  private templateRef = inject(TemplateRef<any>);
-  private viewContainerRef = inject(ViewContainerRef);
+export class PortalDirective implements OnInit, OnDestroy {
+  @Input('appPortal') target: string | HTMLElement = 'body';
+
   private viewRef: EmbeddedViewRef<any> | null = null;
-  
-  // Target container selector or element
-  target = input<string | HTMLElement>('body', { alias: 'appPortal' });
-  
-  ngOnInit() {
+
+  constructor(
+    private templateRef: TemplateRef<any>,
+    private viewContainerRef: ViewContainerRef,
+  ) {}
+
+  ngOnInit(): void {
     const container = this.getContainer();
-    if (container) {
-      this.viewRef = this.viewContainerRef.createEmbeddedView(this.templateRef);
-      this.viewRef.rootNodes.forEach(node => container.appendChild(node));
+    if (!container) {
+      return;
     }
+
+    this.viewRef = this.viewContainerRef.createEmbeddedView(this.templateRef);
+    this.viewRef.rootNodes.forEach(node => container.appendChild(node));
   }
-  
-  ngOnDestroy() {
+
+  ngOnDestroy(): void {
     this.viewRef?.destroy();
   }
-  
+
   private getContainer(): HTMLElement | null {
-    const target = this.target();
-    if (typeof target === 'string') {
-      return document.querySelector(target);
+    if (typeof this.target === 'string') {
+      return document.querySelector(this.target);
     }
-    return target;
+    return this.target;
   }
 }
 
@@ -210,39 +258,42 @@ export class Portal implements OnInit, OnDestroy {
 
 ### Lazy Render Directive
 
-Defer rendering until condition is met (one-time):
+Defer rendering until a condition is first met:
 
 ```typescript
+import { Directive, Input, TemplateRef, ViewContainerRef } from '@angular/core';
+
 @Directive({
   selector: '[appLazyRender]',
 })
-export class LazyRender {
-  private templateRef = inject(TemplateRef<any>);
-  private viewContainer = inject(ViewContainerRef);
+export class LazyRenderDirective {
   private rendered = false;
-  
-  condition = input.required<boolean>({ alias: 'appLazyRender' });
-  
-  constructor() {
-    effect(() => {
-      // Only render once when condition becomes true
-      if (this.condition() && !this.rendered) {
-        this.viewContainer.createEmbeddedView(this.templateRef);
-        this.rendered = true;
-      }
-    });
+
+  constructor(
+    private templateRef: TemplateRef<any>,
+    private viewContainer: ViewContainerRef,
+  ) {}
+
+  @Input()
+  set appLazyRender(condition: boolean) {
+    if (condition && !this.rendered) {
+      this.viewContainer.createEmbeddedView(this.templateRef);
+      this.rendered = true;
+    }
   }
 }
 
 // Usage: Render heavy component only when tab is first activated
-// <div *appLazyRender="activeTab() === 'reports'">
-//   <app-heavy-reports />
+// <div *appLazyRender="activeTab === 'reports'">
+//   <app-heavy-reports></app-heavy-reports>
 // </div>
 ```
 
 ### Template Outlet with Context
 
 ```typescript
+import { Directive, Input, OnChanges, TemplateRef, ViewContainerRef } from '@angular/core';
+
 interface TemplateContext<T> {
   $implicit: T;
   item: T;
@@ -252,32 +303,24 @@ interface TemplateContext<T> {
 @Directive({
   selector: '[appTemplateOutlet]',
 })
-export class TemplateOutlet<T> {
-  private viewContainer = inject(ViewContainerRef);
-  private currentView: EmbeddedViewRef<TemplateContext<T>> | null = null;
-  
-  template = input.required<TemplateRef<TemplateContext<T>>>({ alias: 'appTemplateOutlet' });
-  context = input.required<T>({ alias: 'appTemplateOutletContext' });
-  index = input(0, { alias: 'appTemplateOutletIndex' });
-  
-  constructor() {
-    effect(() => {
-      const template = this.template();
-      const context = this.context();
-      const index = this.index();
-      
-      if (this.currentView) {
-        this.currentView.context.$implicit = context;
-        this.currentView.context.item = context;
-        this.currentView.context.index = index;
-        this.currentView.markForCheck();
-      } else {
-        this.currentView = this.viewContainer.createEmbeddedView(template, {
-          $implicit: context,
-          item: context,
-          index,
-        });
-      }
+export class TemplateOutletDirective<T> implements OnChanges {
+  @Input('appTemplateOutlet') template: TemplateRef<TemplateContext<T>> | null = null;
+  @Input('appTemplateOutletContext') context!: T;
+  @Input('appTemplateOutletIndex') index = 0;
+
+  constructor(private viewContainer: ViewContainerRef) {}
+
+  ngOnChanges(): void {
+    this.viewContainer.clear();
+
+    if (!this.template) {
+      return;
+    }
+
+    this.viewContainer.createEmbeddedView(this.template, {
+      $implicit: this.context,
+      item: this.context,
+      index: this.index,
     });
   }
 }
@@ -286,152 +329,64 @@ export class TemplateOutlet<T> {
 // <ng-template #itemTemplate let-item let-i="index">
 //   <div>{{ i }}: {{ item.name }}</div>
 // </ng-template>
-// <ng-container 
-//   *appTemplateOutlet="itemTemplate; context: item; index: i"
-// />
+// <ng-container *appTemplateOutlet="itemTemplate; context: item; index: i"></ng-container>
 ```
 
-## Host Directives
+## Composing Behaviors in Angular 11
 
-Compose directives on components or other directives:
+Angular 11 does not support `hostDirectives` or the Directive Composition API. Compose behavior by applying multiple directives to the same host element.
 
 ```typescript
-// Reusable behavior directives
-@Directive({
-  selector: '[focusable]',
-  host: {
-    'tabindex': '0',
-    '(focus)': 'onFocus()',
-    '(blur)': 'onBlur()',
-    '[class.focused]': 'isFocused()',
-  },
-})
-export class Focusable {
-  isFocused = signal(false);
-  
-  onFocus() { this.isFocused.set(true); }
-  onBlur() { this.isFocused.set(false); }
-}
+import { Directive, EventEmitter, HostBinding, HostListener, Input, Output } from '@angular/core';
 
-@Directive({
-  selector: '[disableable]',
-  host: {
-    '[class.disabled]': 'disabled()',
-    '[attr.aria-disabled]': 'disabled()',
-  },
-})
-export class Disableable {
-  disabled = input(false, { transform: booleanAttribute });
-}
+@Directive({ selector: '[appFocusable]' })
+export class FocusableDirective {
+  @HostBinding('attr.tabindex') tabIndex = 0;
+  @HostBinding('class.focused') isFocused = false;
 
-// Component using host directives
-@Component({
-  selector: 'app-custom-button',
-  hostDirectives: [
-    Focusable,
-    {
-      directive: Disableable,
-      inputs: ['disabled'],
-    },
-  ],
-  host: {
-    'role': 'button',
-    '(click)': 'onClick($event)',
-    '(keydown.enter)': 'onClick($event)',
-    '(keydown.space)': 'onClick($event)',
-  },
-  template: `<ng-content />`,
-})
-export class CustomButton {
-  private disableable = inject(Disableable);
-  
-  clicked = output<void>();
-  
-  onClick(event: Event) {
-    if (!this.disableable.disabled()) {
-      this.clicked.emit();
-    }
+  @HostListener('focus')
+  onFocus(): void {
+    this.isFocused = true;
+  }
+
+  @HostListener('blur')
+  onBlur(): void {
+    this.isFocused = false;
   }
 }
 
-// Usage: <app-custom-button disabled>Click me</app-custom-button>
-```
+@Directive({ selector: '[appDisableable]' })
+export class DisableableDirective {
+  @Input('appDisableable') disabled = false;
 
-### Exposing Host Directive Outputs
+  @HostBinding('class.disabled')
+  get isDisabled(): boolean {
+    return this.disabled;
+  }
 
-```typescript
-@Directive({
-  selector: '[hoverable]',
-  host: {
-    '(mouseenter)': 'onEnter()',
-    '(mouseleave)': 'onLeave()',
-    '[class.hovered]': 'isHovered()',
-  },
-})
-export class Hoverable {
-  isHovered = signal(false);
-  
-  hoverChange = output<boolean>();
-  
-  onEnter() {
-    this.isHovered.set(true);
+  @HostBinding('attr.aria-disabled')
+  get ariaDisabled(): string {
+    return this.disabled ? 'true' : 'false';
+  }
+}
+
+@Directive({ selector: '[appHoverable]' })
+export class HoverableDirective {
+  @Output() hoverChange = new EventEmitter<boolean>();
+
+  @HostListener('mouseenter')
+  onEnter(): void {
     this.hoverChange.emit(true);
   }
-  
-  onLeave() {
-    this.isHovered.set(false);
+
+  @HostListener('mouseleave')
+  onLeave(): void {
     this.hoverChange.emit(false);
   }
 }
 
-@Component({
-  selector: 'app-card',
-  hostDirectives: [
-    {
-      directive: Hoverable,
-      outputs: ['hoverChange'],
-    },
-  ],
-  template: `<ng-content />`,
-})
-export class Card {}
-
-// Usage: <app-card (hoverChange)="onHover($event)">...</app-card>
+// Usage:
+// <button appFocusable [appDisableable]="disabled" appHoverable (hoverChange)="onHover($event)">
+//   Click me
+// </button>
 ```
-
-## Directive Composition API
-
-Combine multiple behaviors:
-
-```typescript
-// Base directives
-@Directive({ selector: '[withRipple]' })
-export class Ripple {
-  // Ripple effect implementation
-}
-
-@Directive({ selector: '[withElevation]' })
-export class Elevation {
-  elevation = input(2);
-}
-
-// Composed component
-@Component({
-  selector: 'app-material-button',
-  hostDirectives: [
-    Ripple,
-    {
-      directive: Elevation,
-      inputs: ['elevation'],
-    },
-    {
-      directive: Disableable,
-      inputs: ['disabled'],
-    },
-  ],
-  template: `<ng-content />`,
-})
-export class MaterialButton {}
-```
-
-For advanced patterns, see [references/directive-patterns.md](references/directive-patterns.md).

@@ -1,345 +1,346 @@
 ---
 name: angular-routing
-description: Implement routing in Angular v20+ applications with lazy loading, functional guards, resolvers, and route parameters. Use for navigation setup, protected routes, route-based data loading, and nested routing. Triggers on route configuration, adding authentication guards, implementing lazy loading, or reading route parameters with signals.
+description: Implement routing in Angular 11 applications with AppRoutingModule, RouterModule.forRoot/forChild, NgModule lazy loading, and class-based guards/resolvers. Use for route configuration, protected routes, nested routes, and route data loading.
 ---
 
-# Angular Routing
+# Angular Routing (Angular 11)
 
-Configure routing in Angular v20+ with lazy loading, functional guards, and signal-based route parameters.
+Configure routing in Angular 11 using `AppRoutingModule`, `RouterModule.forRoot/forChild`, lazy-loaded feature modules, and class-based guards/resolvers.
+
+## Angular 11 Compatibility
+
+Use NgModule-based router setup. Avoid `provideRouter`, functional guards/resolvers, and `loadComponent`-focused patterns from newer Angular versions.
 
 ## Basic Setup
 
 ```typescript
-// app.routes.ts
-import { Routes } from '@angular/router';
+// app-routing.module.ts
+import { NgModule } from '@angular/core';
+import { RouterModule, Routes } from '@angular/router';
+import { HomeComponent } from './home/home.component';
+import { AboutComponent } from './about/about.component';
+import { NotFoundComponent } from './not-found/not-found.component';
 
-export const routes: Routes = [
+const routes: Routes = [
   { path: '', redirectTo: '/home', pathMatch: 'full' },
-  { path: 'home', component: Home },
-  { path: 'about', component: About },
-  { path: '**', component: NotFound },
+  { path: 'home', component: HomeComponent },
+  { path: 'about', component: AboutComponent },
+  { path: '**', component: NotFoundComponent },
 ];
 
-// app.config.ts
-import { ApplicationConfig } from '@angular/core';
-import { provideRouter } from '@angular/router';
-import { routes } from './app.routes';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    provideRouter(routes),
-  ],
-};
-
-// app.component.ts
-import { Component } from '@angular/core';
-import { RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
-
-@Component({
-  selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
-  template: `
-    <nav>
-      <a routerLink="/home" routerLinkActive="active">Home</a>
-      <a routerLink="/about" routerLinkActive="active">About</a>
-    </nav>
-    <router-outlet />
-  `,
+@NgModule({
+  imports: [RouterModule.forRoot(routes)],
+  exports: [RouterModule],
 })
-export class App {}
+export class AppRoutingModule {}
 ```
 
-## Lazy Loading
+```typescript
+// app.module.ts
+import { BrowserModule } from '@angular/platform-browser';
+import { NgModule } from '@angular/core';
+import { AppComponent } from './app.component';
+import { AppRoutingModule } from './app-routing.module';
 
-Load feature modules on demand:
+@NgModule({
+  declarations: [AppComponent],
+  imports: [BrowserModule, AppRoutingModule],
+  bootstrap: [AppComponent],
+})
+export class AppModule {}
+```
+
+```html
+<!-- app.component.html -->
+<nav>
+  <a routerLink="/home" routerLinkActive="active">Home</a>
+  <a routerLink="/about" routerLinkActive="active">About</a>
+</nav>
+
+<router-outlet></router-outlet>
+```
+
+## Lazy Loading (NgModule)
+
+Load feature modules on demand with `loadChildren` and `forChild` routes.
 
 ```typescript
-// app.routes.ts
-export const routes: Routes = [
+// app-routing.module.ts
+const routes: Routes = [
   { path: '', redirectTo: '/home', pathMatch: 'full' },
-  { path: 'home', component: Home },
-  
-  // Lazy load entire feature
+  { path: 'home', component: HomeComponent },
   {
     path: 'admin',
-    loadChildren: () => import('./admin/admin.routes').then(m => m.adminRoutes),
+    loadChildren: () => import('./admin/admin.module').then(m => m.AdminModule),
   },
-  
-  // Lazy load single component
-  {
-    path: 'settings',
-    loadComponent: () => import('./settings/settings.component').then(m => m.Settings),
-  },
+];
+```
+
+```typescript
+// admin/admin-routing.module.ts
+import { NgModule } from '@angular/core';
+import { RouterModule, Routes } from '@angular/router';
+import { AdminDashboardComponent } from './admin-dashboard.component';
+import { AdminUsersComponent } from './admin-users.component';
+import { AdminSettingsComponent } from './admin-settings.component';
+
+const routes: Routes = [
+  { path: '', component: AdminDashboardComponent },
+  { path: 'users', component: AdminUsersComponent },
+  { path: 'settings', component: AdminSettingsComponent },
 ];
 
-// admin/admin.routes.ts
-export const adminRoutes: Routes = [
-  { path: '', component: AdminDashboard },
-  { path: 'users', component: AdminUsers },
-  { path: 'settings', component: AdminSettings },
-];
+@NgModule({
+  imports: [RouterModule.forChild(routes)],
+  exports: [RouterModule],
+})
+export class AdminRoutingModule {}
 ```
 
 ## Route Parameters
 
-### With Signal Inputs (Recommended)
+### Path Parameters
 
 ```typescript
-// Route config
-{ path: 'users/:id', component: UserDetail }
-
-// Component - use input() for route params
-import { Component, input, computed } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-user-detail',
-  template: `
-    <h1>User {{ id() }}</h1>
-  `,
+  template: `<h1>User {{ userId }}</h1>`,
 })
-export class UserDetail {
-  // Route param as signal input
-  id = input.required<string>();
-  
-  // Computed based on route param
-  userId = computed(() => parseInt(this.id(), 10));
+export class UserDetailComponent implements OnInit, OnDestroy {
+  userId: string | null = null;
+  private subscription: Subscription;
+
+  constructor(private route: ActivatedRoute) {}
+
+  ngOnInit(): void {
+    this.userId = this.route.snapshot.paramMap.get('id');
+
+    this.subscription = this.route.paramMap.subscribe(params => {
+      this.userId = params.get('id');
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.subscription.unsubscribe();
+  }
 }
-```
-
-Enable with `withComponentInputBinding()`:
-
-```typescript
-// app.config.ts
-import { provideRouter, withComponentInputBinding } from '@angular/router';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    provideRouter(routes, withComponentInputBinding()),
-  ],
-};
 ```
 
 ### Query Parameters
 
 ```typescript
-// Route: /search?q=angular&page=1
-
-@Component({...})
-export class Search {
-  // Query params as inputs
-  q = input<string>('');
-  page = input<string>('1');
-  
-  currentPage = computed(() => parseInt(this.page(), 10));
-}
-```
-
-### With ActivatedRoute (Alternative)
-
-```typescript
-import { Component, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { map } from 'rxjs';
+import { Subscription } from 'rxjs';
 
-@Component({...})
-export class UserDetail {
-  private route = inject(ActivatedRoute);
-  
-  // Convert route params to signal
-  id = toSignal(
-    this.route.paramMap.pipe(map(params => params.get('id'))),
-    { initialValue: null }
-  );
-  
-  // Query params
-  query = toSignal(
-    this.route.queryParamMap.pipe(map(params => params.get('q'))),
-    { initialValue: '' }
-  );
+@Component({
+  selector: 'app-search',
+  template: `Query: {{ query }} | Page: {{ page }}`,
+})
+export class SearchComponent implements OnInit, OnDestroy {
+  query = '';
+  page = 1;
+  private subscription: Subscription;
+
+  constructor(private route: ActivatedRoute) {}
+
+  ngOnInit(): void {
+    this.subscription = this.route.queryParamMap.subscribe(params => {
+      this.query = params.get('q') || '';
+      this.page = +(params.get('page') || 1);
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.subscription.unsubscribe();
+  }
 }
 ```
 
-## Functional Guards
+## Class-Based Guards
 
-### Auth Guard
+### Auth Guard (`CanActivate`)
 
 ```typescript
 // guards/auth.guard.ts
-import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { Injectable } from '@angular/core';
+import { ActivatedRouteSnapshot, CanActivate, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
 
-export const authGuard: CanActivateFn = (route, state) => {
-  const authService = inject(Auth);
-  const router = inject(Router);
-  
-  if (authService.isAuthenticated()) {
-    return true;
-  }
-  
-  // Redirect to login with return URL
-  return router.createUrlTree(['/login'], {
-    queryParams: { returnUrl: state.url },
-  });
-};
+@Injectable({ providedIn: 'root' })
+export class AuthGuard implements CanActivate {
+  constructor(private authService: AuthService, private router: Router) {}
 
-// Usage in routes
-{
-  path: 'dashboard',
-  component: Dashboard,
-  canActivate: [authGuard],
-}
-```
-
-### Role Guard
-
-```typescript
-export const roleGuard = (allowedRoles: string[]): CanActivateFn => {
-  return (route, state) => {
-    const authService = inject(Auth);
-    const router = inject(Router);
-    
-    const userRole = authService.currentUser()?.role;
-    
-    if (userRole && allowedRoles.includes(userRole)) {
+  canActivate(route: ActivatedRouteSnapshot, state: RouterStateSnapshot): boolean | UrlTree {
+    if (this.authService.isAuthenticated()) {
       return true;
     }
-    
-    return router.createUrlTree(['/unauthorized']);
-  };
-};
+
+    return this.router.createUrlTree(['/login'], {
+      queryParams: { returnUrl: state.url },
+    });
+  }
+}
+
+// Usage in routes
+{ path: 'dashboard', component: DashboardComponent, canActivate: [AuthGuard] }
+```
+
+### Role Guard with Route Data
+
+```typescript
+import { Injectable } from '@angular/core';
+import { ActivatedRouteSnapshot, CanActivate, Router } from '@angular/router';
+
+@Injectable({ providedIn: 'root' })
+export class RoleGuard implements CanActivate {
+  constructor(private authService: AuthService, private router: Router) {}
+
+  canActivate(route: ActivatedRouteSnapshot): boolean {
+    const allowedRoles = (route.data.roles as string[]) || [];
+    const userRole = this.authService.currentUserRole();
+
+    if (userRole && allowedRoles.indexOf(userRole) > -1) {
+      return true;
+    }
+
+    this.router.navigate(['/unauthorized']);
+    return false;
+  }
+}
 
 // Usage
 {
   path: 'admin',
-  component: Admin,
-  canActivate: [authGuard, roleGuard(['admin', 'superadmin'])],
+  component: AdminComponent,
+  canActivate: [AuthGuard, RoleGuard],
+  data: { roles: ['admin', 'superadmin'] },
 }
 ```
 
-### Can Deactivate Guard
+### CanDeactivate Guard
 
 ```typescript
-export interface CanDeactivate {
-  canDeactivate: () => boolean | Promise<boolean>;
+import { Injectable } from '@angular/core';
+import { CanDeactivate } from '@angular/router';
+
+export interface CanComponentDeactivate {
+  canDeactivate: () => boolean;
 }
 
-export const unsavedChangesGuard: CanDeactivateFn<CanDeactivate> = (component) => {
-  if (component.canDeactivate()) {
-    return true;
-  }
-  
-  return confirm('You have unsaved changes. Leave anyway?');
-};
+@Injectable({ providedIn: 'root' })
+export class UnsavedChangesGuard implements CanDeactivate<CanComponentDeactivate> {
+  canDeactivate(component: CanComponentDeactivate): boolean {
+    if (component.canDeactivate()) {
+      return true;
+    }
 
-// Component implementation
-@Component({...})
-export class Edit implements CanDeactivate {
-  form = inject(FormBuilder).group({...});
-  
-  canDeactivate(): boolean {
-    return !this.form.dirty;
+    return confirm('You have unsaved changes. Leave anyway?');
   }
 }
 
-// Route
+// Route usage
 {
   path: 'edit/:id',
-  component: Edit,
-  canDeactivate: [unsavedChangesGuard],
+  component: EditComponent,
+  canDeactivate: [UnsavedChangesGuard],
 }
 ```
 
-## Resolvers
+## Class-Based Resolvers
 
-Pre-fetch data before route activation:
+Pre-fetch data before route activation.
 
 ```typescript
 // resolvers/user.resolver.ts
-import { inject } from '@angular/core';
-import { ResolveFn } from '@angular/router';
+import { Injectable } from '@angular/core';
+import { ActivatedRouteSnapshot, Resolve } from '@angular/router';
+import { Observable } from 'rxjs';
 
-export const userResolver: ResolveFn<User> = (route) => {
-  const userService = inject(User);
-  const id = route.paramMap.get('id')!;
-  return userService.getById(id);
-};
+@Injectable({ providedIn: 'root' })
+export class UserResolver implements Resolve<User> {
+  constructor(private userService: UserService) {}
+
+  resolve(route: ActivatedRouteSnapshot): Observable<User> {
+    const id = route.paramMap.get('id');
+    return this.userService.getById(id);
+  }
+}
 
 // Route config
 {
   path: 'users/:id',
-  component: UserDetail,
-  resolve: { user: userResolver },
+  component: UserDetailComponent,
+  resolve: { user: UserResolver },
 }
+```
 
-// Component - access resolved data via input
-@Component({...})
-export class UserDetail {
-  user = input.required<User>();
+```typescript
+// component access
+constructor(private route: ActivatedRoute) {}
+
+ngOnInit(): void {
+  const user = this.route.snapshot.data.user as User;
 }
 ```
 
 ## Nested Routes
 
 ```typescript
-// Parent route with children
-export const routes: Routes = [
+const routes: Routes = [
   {
     path: 'products',
-    component: ProductsLayout,
+    component: ProductsLayoutComponent,
     children: [
-      { path: '', component: ProductList },
-      { path: ':id', component: ProductDetail },
-      { path: ':id/edit', component: ProductEdit },
+      { path: '', component: ProductListComponent },
+      { path: ':id', component: ProductDetailComponent },
+      { path: ':id/edit', component: ProductEditComponent },
     ],
   },
 ];
+```
 
-// ProductsLayout
-@Component({
-  imports: [RouterOutlet],
-  template: `
-    <h1>Products</h1>
-    <router-outlet /> <!-- Child routes render here -->
-  `,
-})
-export class ProductsLayout {}
+```html
+<!-- products-layout.component.html -->
+<h1>Products</h1>
+<router-outlet></router-outlet>
 ```
 
 ## Programmatic Navigation
 
 ```typescript
-import { Component, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 
-@Component({...})
-export class Product {
-  private router = inject(Router);
-  
-  // Navigate to route
-  goToProducts() {
+@Component({
+  selector: 'app-product',
+  template: `...`,
+})
+export class ProductComponent {
+  constructor(private router: Router, private route: ActivatedRoute) {}
+
+  goToProducts(): void {
     this.router.navigate(['/products']);
   }
-  
-  // Navigate with params
-  goToProduct(id: string) {
+
+  goToProduct(id: string): void {
     this.router.navigate(['/products', id]);
   }
-  
-  // Navigate with query params
-  search(query: string) {
+
+  search(query: string): void {
     this.router.navigate(['/search'], {
       queryParams: { q: query, page: 1 },
     });
   }
-  
-  // Navigate relative to current route
-  goToEdit() {
+
+  goToEdit(): void {
     this.router.navigate(['edit'], { relativeTo: this.route });
   }
-  
-  // Replace current history entry
-  replaceUrl() {
+
+  replaceUrl(): void {
     this.router.navigate(['/new-page'], { replaceUrl: true });
   }
 }
@@ -351,45 +352,65 @@ export class Product {
 // Static route data
 {
   path: 'admin',
-  component: Admin,
+  component: AdminComponent,
   data: {
     title: 'Admin Dashboard',
     roles: ['admin'],
   },
 }
-
-// Access in component
-@Component({...})
-export class AdminCmpt {
-  title = input<string>(); // From route data
-  roles = input<string[]>(); // From route data
-}
-
-// Or via ActivatedRoute
-private route = inject(ActivatedRoute);
-data = toSignal(this.route.data);
 ```
 
-## Router Events
-
 ```typescript
-import { Router, NavigationStart, NavigationEnd } from '@angular/router';
-import { filter } from 'rxjs';
+import { Component, OnInit } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 
-@Component({...})
-export class AppMain {
-  private router = inject(Router);
-  
-  isNavigating = signal(false);
-  
-  constructor() {
-    this.router.events.pipe(
-      filter(e => e instanceof NavigationStart || e instanceof NavigationEnd)
-    ).subscribe(event => {
-      this.isNavigating.set(event instanceof NavigationStart);
+@Component({
+  selector: 'app-admin',
+  template: `<h1>{{ title }}</h1>`,
+})
+export class AdminComponent implements OnInit {
+  title = '';
+
+  constructor(private route: ActivatedRoute) {}
+
+  ngOnInit(): void {
+    this.title = this.route.snapshot.data.title;
+
+    this.route.data.subscribe(data => {
+      this.title = data.title;
     });
   }
 }
 ```
 
-For advanced patterns, see [references/routing-patterns.md](references/routing-patterns.md).
+## Router Events
+
+```typescript
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { NavigationEnd, NavigationStart, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { filter } from 'rxjs/operators';
+
+@Component({
+  selector: 'app-main',
+  template: `<div *ngIf="isNavigating">Loading...</div>`,
+})
+export class AppMainComponent implements OnInit, OnDestroy {
+  isNavigating = false;
+  private subscription: Subscription;
+
+  constructor(private router: Router) {}
+
+  ngOnInit(): void {
+    this.subscription = this.router.events
+      .pipe(filter(event => event instanceof NavigationStart || event instanceof NavigationEnd))
+      .subscribe(event => {
+        this.isNavigating = event instanceof NavigationStart;
+      });
+  }
+
+  ngOnDestroy(): void {
+    this.subscription.unsubscribe();
+  }
+}
+```
