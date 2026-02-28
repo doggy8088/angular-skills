@@ -1,6 +1,6 @@
 # Angular Skills
 
-A collection of skills for AI-assisted Angular 10 development. These skills guide coding agents toward Angular 10-compatible patterns, NgModule architecture, and RxJS-first state handling.
+A collection of skills for AI-assisted Angular 9 development. These skills guide coding agents toward Angular 9 patterns, NgModule-based architecture, and RxJS-first state handling.
 
 ## Installation
 
@@ -18,35 +18,36 @@ npx skills add analogjs/angular-skills/skills/angular-forms
 npx skills add analogjs/angular-skills/skills/angular-http
 ```
 
+Give the GitHub repo a ⭐️!
+
 ## Available Skills
 
 | Skill | Description |
 |-------|-------------|
-| [angular-component](skills/angular-component) | NgModule-declared components with `@Input()` / `@Output()`, OnPush, and lifecycle hooks |
-| [angular-di](skills/angular-di) | Constructor-based dependency injection, injection tokens, and provider scopes |
-| [angular-directives](skills/angular-directives) | Attribute and structural directives with `Renderer2`, `HostBinding`, and `HostListener` |
-| [angular-forms](skills/angular-forms) | Reactive Forms and template-driven forms using Angular 10 APIs |
-| [angular-http](skills/angular-http) | HttpClient patterns with class-based interceptors and robust error handling |
-| [angular-routing](skills/angular-routing) | `RouterModule.forRoot/forChild`, lazy-loaded feature modules, and class guards/resolvers |
-| [angular-signals](skills/angular-signals) | Angular 10 reactive state patterns with RxJS `BehaviorSubject` and `Observable` |
-| [angular-ssr](skills/angular-ssr) | Angular Universal (`@nguniversal/express-engine`) setup and SSR-safe code patterns |
-| [angular-testing](skills/angular-testing) | Jasmine + Karma + TestBed testing patterns for Angular 10 |
-| [angular-tooling](skills/angular-tooling) | Angular CLI v10 commands, generation, build, test, and workspace configuration |
+| [angular-component](skills/angular-component) | Components declared in NgModules with `@Input()`/`@Output()`, change detection, and lifecycle hooks |
+| [angular-di](skills/angular-di) | Constructor-based dependency injection, injection tokens, and provider scoping |
+| [angular-directives](skills/angular-directives) | Attribute/structural directives, host listeners, and reusable DOM behavior |
+| [angular-forms](skills/angular-forms) | Reactive Forms and template-driven forms with Angular 9 validation patterns |
+| [angular-http](skills/angular-http) | HttpClient requests, class-based interceptors, retries, and error handling |
+| [angular-routing](skills/angular-routing) | RouterModule-based routing with lazy-loaded modules and class guards/resolvers |
+| [angular-signals](skills/angular-signals) | RxJS state management with `BehaviorSubject`, `Observable`, and `async` pipe |
+| [angular-ssr](skills/angular-ssr) | Angular Universal setup with `@nguniversal/express-engine` |
+| [angular-testing](skills/angular-testing) | Jasmine/Karma/TestBed patterns for components, services, and HTTP |
+| [angular-tooling](skills/angular-tooling) | Angular CLI v9 commands, code generation, and `angular.json` configuration |
 
 ## Angular Version
 
-These skills target **Angular 10**:
+These skills target **Angular 9**:
 
-- NgModule-based architecture (`AppModule`, feature modules, routing modules)
-- `@Input()` / `@Output()` with `EventEmitter`
-- Template control flow (`*ngIf`, `*ngFor`, `[ngSwitch]`)
-- Constructor-based dependency injection
+- NgModule-based application structure
+- `RouterModule.forRoot` / `forChild` routing
 - Class-based guards, resolvers, and interceptors
-- RxJS-based state management
+- Reactive Forms with `FormGroup`, `FormControl`, and validators
+- RxJS-first component and shared state patterns
 
 ## Key Patterns
 
-### Component Inputs and Outputs
+### Components
 
 ```typescript
 @Component({
@@ -64,19 +65,6 @@ export class UserCardComponent {
 }
 ```
 
-### HTTP Service
-
-```typescript
-@Injectable({ providedIn: 'root' })
-export class UserService {
-  constructor(private http: HttpClient) {}
-
-  getUser(id: string): Observable<User> {
-    return this.http.get<User>(`/api/users/${id}`);
-  }
-}
-```
-
 ### Reactive Form
 
 ```typescript
@@ -86,19 +74,27 @@ this.loginForm = this.formBuilder.group({
 });
 ```
 
+### HTTP Data Fetching
+
+```typescript
+getUser(id: string): Observable<User> {
+  return this.http.get<User>(`/api/users/${id}`);
+}
+```
+
 ## Contributing
 
-Contributions are welcome. Please ensure additions:
+Contributions are welcome. Please ensure any additions:
 
-1. Target Angular 10-compatible patterns
+1. Target Angular 9 patterns
 2. Follow the existing skill structure
-3. Include practical code examples
-4. Avoid APIs introduced in much newer Angular versions unless clearly labeled
+3. Include practical, working code examples
+4. Avoid APIs introduced in much newer Angular versions unless clearly labeled as migration notes
 
-## Resources
+## Links
 
-- [Angular v10 Documentation](https://v10.angular.io/docs)
-- [Angular v10 CLI Documentation](https://v10.angular.io/cli)
+- [Angular Documentation](https://angular.io/docs)
+- [Angular AI Documentation](https://angular.dev/ai)
 - [Skills.sh](https://skills.sh)
 
 ## License

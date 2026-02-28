@@ -1,110 +1,102 @@
 ---
 name: angular-di
-description: Implement dependency injection in Angular 10 using constructor injection, InjectionToken, and NgModule/component providers.
+description: Implement dependency injection in Angular 9 using constructor injection, InjectionToken, and NgModule/component providers.
 ---
 
-# Angular Dependency Injection (Angular 10)
+# Angular Dependency Injection (Angular 9)
 
-Use Angular 10 DI with constructor injection and provider configuration.
+Use Angular 9 DI with constructor injection and provider configuration in modules and components.
 
 ## Constructor Injection
 
 ```typescript
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+
 @Injectable({ providedIn: 'root' })
 export class UserService {
-  constructor(private http: HttpClient) {}
-}
+  constructor(private readonly http: HttpClient) {}
 
-@Component({
-  selector: 'app-users',
-  template: `...`
+  getUsers(): Observable<User[]> {
+    return this.http.get<User[]>('/api/users');
+  }
+}
+```
+
+## Provider Scopes
+
+### Root Provider
+
+```typescript
+@Injectable({ providedIn: 'root' })
+export class AuthService {}
+```
+
+### NgModule Provider
+
+```typescript
+@NgModule({
+  providers: [FeatureService]
 })
-export class UsersComponent {
-  constructor(private userService: UserService) {}
+export class FeatureModule {}
+```
+
+### Component Provider (Scoped Instance)
+
+```typescript
+@Component({
+  selector: 'app-editor',
+  template: '<p>Editor</p>',
+  providers: [EditorStateService]
+})
+export class EditorComponent {
+  constructor(public readonly state: EditorStateService) {}
 }
 ```
 
 ## Injection Tokens
 
 ```typescript
+import { InjectionToken, NgModule } from '@angular/core';
+
 export interface AppConfig {
-  apiBaseUrl: string;
-  enableAnalytics: boolean;
+  apiUrl: string;
+  production: boolean;
 }
 
-export const APP_CONFIG = new InjectionToken<AppConfig>('APP_CONFIG');
+export const APP_CONFIG = new InjectionToken<AppConfig>('app.config');
 
 @NgModule({
   providers: [
     {
       provide: APP_CONFIG,
       useValue: {
-        apiBaseUrl: '/api',
-        enableAnalytics: true
+        apiUrl: 'https://api.example.com',
+        production: false
       }
     }
-  ]
-})
-export class AppModule {}
-```
-
-```typescript
-@Injectable({ providedIn: 'root' })
-export class ApiService {
-  constructor(@Inject(APP_CONFIG) private config: AppConfig, private http: HttpClient) {}
-
-  getUsers(): Observable<User[]> {
-    return this.http.get<User[]>(`${this.config.apiBaseUrl}/users`);
-  }
-}
-```
-
-## Provider Types
-
-```typescript
-@NgModule({
-  providers: [
-    { provide: Logger, useClass: ConsoleLogger },
-    { provide: API_URL, useValue: '/api' },
-    {
-      provide: FeatureService,
-      useFactory: (http: HttpClient, config: AppConfig) => new FeatureService(http, config.apiBaseUrl),
-      deps: [HttpClient, APP_CONFIG]
-    },
-    { provide: OldLogger, useExisting: Logger }
   ]
 })
 export class CoreModule {}
 ```
 
-## Component Scope Providers
-
 ```typescript
-@Component({
-  selector: 'app-editor',
-  providers: [EditorStateService],
-  template: `...`
-})
-export class EditorComponent {
-  constructor(public state: EditorStateService) {}
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
+
+  get apiUrl(): string {
+    return this.config.apiUrl;
+  }
 }
 ```
 
-## Multi Providers
+## APP_INITIALIZER
 
 ```typescript
-@NgModule({
-  providers: [
-    { provide: HTTP_INTERCEPTORS, useClass: AuthInterceptor, multi: true },
-    { provide: HTTP_INTERCEPTORS, useClass: ErrorInterceptor, multi: true }
-  ]
-})
-export class AppModule {}
-```
+import { APP_INITIALIZER, NgModule } from '@angular/core';
 
-## App Initialization
-
-```typescript
 export function loadConfig(configService: ConfigService): () => Promise<void> {
   return () => configService.load();
 }
@@ -122,3 +114,29 @@ export function loadConfig(configService: ConfigService): () => Promise<void> {
 })
 export class AppModule {}
 ```
+
+## Class-Based HTTP Interceptors
+
+```typescript
+import { HTTP_INTERCEPTORS, HttpEvent, HttpHandler, HttpInterceptor, HttpRequest } from '@angular/common/http';
+import { Injectable, NgModule } from '@angular/core';
+import { Observable } from 'rxjs';
+
+@Injectable()
+export class AuthInterceptor implements HttpInterceptor {
+  intercept(req: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
+    const cloned = req.clone({ setHeaders: { Authorization: 'Bearer token' } });
+    return next.handle(cloned);
+  }
+}
+
+@NgModule({
+  providers: [
+    { provide: HTTP_INTERCEPTORS, useClass: AuthInterceptor, multi: true }
+  ]
+})
+export class CoreHttpModule {}
+```
+
+For advanced DI patterns, see [references/di-patterns.md](references/di-patterns.md).
+

@@ -1,32 +1,26 @@
 ---
 name: angular-forms
-description: Build forms in Angular 10 using Reactive Forms and template-driven patterns with validators.
+description: Build forms in Angular 9 using Reactive Forms and template-driven patterns with Angular validators.
 ---
 
-# Angular Forms (Angular 10)
+# Angular Forms (Angular 9)
 
-Use Reactive Forms by default in Angular 10, and template-driven forms for simpler screens.
-
-## Module Setup
-
-```typescript
-@NgModule({
-  imports: [BrowserModule, FormsModule, ReactiveFormsModule]
-})
-export class AppModule {}
-```
+Use Reactive Forms by default in Angular 9, and use template-driven forms for simple cases.
 
 ## Reactive Form Setup
 
 ```typescript
+import { Component, OnInit } from '@angular/core';
+import { FormBuilder, FormGroup, Validators } from '@angular/forms';
+
 @Component({
   selector: 'app-login-form',
   templateUrl: './login-form.component.html'
 })
-export class LoginFormComponent {
+export class LoginFormComponent implements OnInit {
   loginForm: FormGroup;
 
-  constructor(private fb: FormBuilder) {
+  constructor(private readonly fb: FormBuilder) {
     this.loginForm = this.fb.group({
       email: ['', [Validators.required, Validators.email]],
       password: ['', [Validators.required, Validators.minLength(8)]],
@@ -34,67 +28,105 @@ export class LoginFormComponent {
     });
   }
 
+  ngOnInit(): void {}
+
   submit(): void {
     if (this.loginForm.invalid) {
       this.loginForm.markAllAsTouched();
       return;
     }
 
-    console.log(this.loginForm.value);
+    const credentials = this.loginForm.value;
+    console.log(credentials);
   }
 }
 ```
 
 ```html
 <form [formGroup]="loginForm" (ngSubmit)="submit()">
-  <input type="email" formControlName="email" />
-  <div *ngIf="loginForm.get('email').touched && loginForm.get('email').invalid">
-    <span *ngIf="loginForm.get('email').errors?.required">Email is required</span>
-    <span *ngIf="loginForm.get('email').errors?.email">Email is invalid</span>
-  </div>
+  <label>
+    Email
+    <input type="email" formControlName="email" />
+  </label>
+  <p *ngIf="loginForm.get('email')?.touched && loginForm.get('email')?.errors?.required">
+    Email is required.
+  </p>
+  <p *ngIf="loginForm.get('email')?.touched && loginForm.get('email')?.errors?.email">
+    Enter a valid email.
+  </p>
 
-  <input type="password" formControlName="password" />
-  <button type="submit">Sign in</button>
+  <label>
+    Password
+    <input type="password" formControlName="password" />
+  </label>
+  <p *ngIf="loginForm.get('password')?.touched && loginForm.get('password')?.errors?.minlength">
+    Password must be at least 8 characters.
+  </p>
+
+  <label>
+    <input type="checkbox" formControlName="rememberMe" /> Remember me
+  </label>
+
+  <button type="submit">Login</button>
 </form>
 ```
 
-## FormArray for Dynamic Items
+## Dynamic Fields with FormArray
 
 ```typescript
-get items(): FormArray {
-  return this.orderForm.get('items') as FormArray;
-}
+import { FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
 
-addItem(): void {
-  this.items.push(
-    this.fb.group({
-      name: ['', Validators.required],
+export class OrderFormComponent {
+  orderForm: FormGroup;
+
+  constructor(private readonly fb: FormBuilder) {
+    this.orderForm = this.fb.group({
+      customerName: ['', Validators.required],
+      items: this.fb.array([this.createItem()])
+    });
+  }
+
+  get items(): FormArray {
+    return this.orderForm.get('items') as FormArray;
+  }
+
+  createItem(): FormGroup {
+    return this.fb.group({
+      product: ['', Validators.required],
       quantity: [1, [Validators.required, Validators.min(1)]]
-    })
-  );
+    });
+  }
+
+  addItem(): void {
+    this.items.push(this.createItem());
+  }
+
+  removeItem(index: number): void {
+    this.items.removeAt(index);
+  }
 }
-```
-
-## Template-Driven Form
-
-```html
-<form #profileForm="ngForm" (ngSubmit)="save(profileForm)">
-  <input name="displayName" [(ngModel)]="model.displayName" required />
-  <input name="phone" [(ngModel)]="model.phone" />
-  <button type="submit" [disabled]="profileForm.invalid">Save</button>
-</form>
 ```
 
 ## Custom Validator
 
 ```typescript
-export function forbiddenNameValidator(forbidden: string): ValidatorFn {
-  return (control: AbstractControl): ValidationErrors | null => {
-    return control.value === forbidden ? { forbiddenName: true } : null;
-  };
+import { AbstractControl, ValidationErrors } from '@angular/forms';
+
+export function noWhitespace(control: AbstractControl): ValidationErrors | null {
+  const value = (control.value || '') as string;
+  return value.trim().length === value.length ? null : { whitespace: true };
 }
 ```
 
-## ControlValueAccessor
+## Template-Driven Form (Simple Case)
 
-Use `ControlValueAccessor` for reusable custom inputs so they integrate with Reactive Forms and template-driven forms.
+```html
+<form #profileForm="ngForm" (ngSubmit)="save(profileForm)">
+  <input name="displayName" [(ngModel)]="model.displayName" required />
+  <input name="city" [(ngModel)]="model.city" />
+  <button type="submit" [disabled]="profileForm.invalid">Save</button>
+</form>
+```
+
+For more form patterns, see [references/form-patterns.md](references/form-patterns.md).
+

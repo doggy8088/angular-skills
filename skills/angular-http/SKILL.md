@@ -1,41 +1,49 @@
 ---
 name: angular-http
-description: Implement HTTP data access in Angular 10 with HttpClient, RxJS operators, and class-based interceptors.
+description: Implement HTTP data access in Angular 9 with HttpClient, RxJS operators, and class-based interceptors.
 ---
 
-# Angular HTTP (Angular 10)
+# Angular HTTP (Angular 9)
 
-Use `HttpClientModule` + `HttpClient` for API communication in Angular 10 projects.
+Use `HttpClient` for API communication in Angular 9 projects.
 
-## Module Setup
+## HttpClient Setup
 
 ```typescript
+import { HttpClientModule } from '@angular/common/http';
+import { NgModule } from '@angular/core';
+
 @NgModule({
-  imports: [BrowserModule, HttpClientModule]
+  imports: [HttpClientModule]
 })
-export class AppModule {}
+export class CoreModule {}
 ```
 
-## HTTP Service Pattern
+## Service Methods
 
 ```typescript
-@Injectable({ providedIn: 'root' })
-export class UserService {
-  constructor(private http: HttpClient) {}
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
 
-  getUsers(): Observable<User[]> {
-    return this.http.get<User[]>('/api/users');
+@Injectable({ providedIn: 'root' })
+export class UserApiService {
+  constructor(private readonly http: HttpClient) {}
+
+  listUsers(page: number): Observable<User[]> {
+    const params = new HttpParams().set('page', String(page));
+    return this.http.get<User[]>('/api/users', { params });
   }
 
   getUser(id: string): Observable<User> {
     return this.http.get<User>(`/api/users/${id}`);
   }
 
-  createUser(payload: Partial<User>): Observable<User> {
+  createUser(payload: CreateUserDto): Observable<User> {
     return this.http.post<User>('/api/users', payload);
   }
 
-  updateUser(id: string, payload: Partial<User>): Observable<User> {
+  updateUser(id: string, payload: UpdateUserDto): Observable<User> {
     return this.http.put<User>(`/api/users/${id}`, payload);
   }
 
@@ -48,68 +56,75 @@ export class UserService {
 ## Error Handling and Retry
 
 ```typescript
-getUsersWithRetry(): Observable<User[]> {
-  return this.http.get<User[]>('/api/users').pipe(
+import { HttpErrorResponse } from '@angular/common/http';
+import { throwError } from 'rxjs';
+import { catchError, retry } from 'rxjs/operators';
+
+getUser(id: string): Observable<User> {
+  return this.http.get<User>(`/api/users/${id}`).pipe(
     retry(2),
     catchError((error: HttpErrorResponse) => {
-      console.error('Request failed', error);
-      return throwError(error);
+      const message = error.error?.message || `Request failed (${error.status})`;
+      return throwError(message);
     })
   );
 }
 ```
 
-## Class-based Interceptor
+## Class-Based Interceptor
 
 ```typescript
+import {
+  HTTP_INTERCEPTORS,
+  HttpEvent,
+  HttpHandler,
+  HttpInterceptor,
+  HttpRequest
+} from '@angular/common/http';
+import { Injectable, NgModule } from '@angular/core';
+import { Observable } from 'rxjs';
+
 @Injectable()
 export class AuthInterceptor implements HttpInterceptor {
-  constructor(private authService: AuthService) {}
-
-  intercept(req: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
-    const token = this.authService.getToken();
-
+  intercept(req: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
+    const token = localStorage.getItem('token');
     if (!token) {
       return next.handle(req);
     }
 
-    const cloned = req.clone({
+    const authReq = req.clone({
       setHeaders: { Authorization: `Bearer ${token}` }
     });
 
-    return next.handle(cloned);
+    return next.handle(authReq);
   }
 }
-```
 
-```typescript
 @NgModule({
   providers: [
-    { provide: HTTP_INTERCEPTORS, useClass: AuthInterceptor, multi: true },
-    { provide: HTTP_INTERCEPTORS, useClass: ErrorInterceptor, multi: true }
+    { provide: HTTP_INTERCEPTORS, useClass: AuthInterceptor, multi: true }
   ]
 })
-export class AppModule {}
+export class HttpInterceptorsModule {}
 ```
 
-## Component Loading State
+## Component Usage with async Pipe
 
 ```typescript
-state: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
-users: User[] = [];
-errorMessage = '';
+@Component({
+  selector: 'app-user-list',
+  template: `
+    <ul *ngIf="users$ | async as users">
+      <li *ngFor="let user of users">{{ user.name }}</li>
+    </ul>
+  `
+})
+export class UserListComponent {
+  users$ = this.userApi.listUsers(1);
 
-load(): void {
-  this.state = 'loading';
-  this.userService.getUsers().subscribe(
-    users => {
-      this.users = users;
-      this.state = 'ready';
-    },
-    () => {
-      this.errorMessage = 'Could not load users';
-      this.state = 'error';
-    }
-  );
+  constructor(private readonly userApi: UserApiService) {}
 }
 ```
+
+For advanced HTTP patterns, see [references/http-patterns.md](references/http-patterns.md).
+

@@ -1,19 +1,20 @@
 ---
 name: angular-component
-description: Build Angular 10 components using NgModules, @Input/@Output, EventEmitter, OnPush change detection, and lifecycle hooks.
+description: Build Angular 9 components using NgModules, @Input()/@Output(), change detection, and lifecycle hooks.
 ---
 
-# Angular Components (Angular 10)
+# Angular Components (Angular 9)
 
-Create reusable Angular 10 components declared in NgModules.
+Create reusable Angular 9 components declared in NgModules.
 
-## Module Registration
+## Component Declaration
 
 ```typescript
-import { BrowserModule } from '@angular/platform-browser';
+// app.module.ts
 import { NgModule } from '@angular/core';
+import { BrowserModule } from '@angular/platform-browser';
 import { AppComponent } from './app.component';
-import { UserCardComponent } from './user-card.component';
+import { UserCardComponent } from './user-card/user-card.component';
 
 @NgModule({
   declarations: [AppComponent, UserCardComponent],
@@ -23,26 +24,25 @@ import { UserCardComponent } from './user-card.component';
 export class AppModule {}
 ```
 
-## Inputs and Outputs
+## @Input() and @Output()
 
 ```typescript
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 
 @Component({
   selector: 'app-user-card',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <article class="user-card" (click)="selectUser()">
       <h2>{{ name }}</h2>
       <p *ngIf="showEmail">{{ email }}</p>
     </article>
-  `
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class UserCardComponent {
   @Input() name = '';
   @Input() email = '';
-  @Input() showEmail = false;
-
+  @Input() showEmail = true;
   @Output() selected = new EventEmitter<string>();
 
   selectUser(): void {
@@ -51,56 +51,47 @@ export class UserCardComponent {
 }
 ```
 
-## Template Control Flow
+## Template Patterns
 
-Use Angular 10 template syntax:
+Use Angular 9 template syntax for rendering:
 
 ```html
-<div *ngIf="isLoading">Loading...</div>
-<ul *ngIf="!isLoading && items.length > 0">
-  <li *ngFor="let item of items; trackBy: trackById">{{ item.name }}</li>
-</ul>
-<div [ngSwitch]="status">
-  <p *ngSwitchCase="'active'">Active</p>
-  <p *ngSwitchDefault>Unknown</p>
-</div>
-```
+<section *ngIf="users.length; else emptyState">
+  <app-user-card
+    *ngFor="let user of users"
+    [name]="user.name"
+    [email]="user.email"
+    (selected)="openProfile($event)">
+  </app-user-card>
+</section>
 
-## Host Bindings and Listeners
-
-```typescript
-import { Component, HostBinding, HostListener, Input } from '@angular/core';
-
-@Component({
-  selector: 'app-toggle',
-  template: `<ng-content></ng-content>`
-})
-export class ToggleComponent {
-  @Input() disabled = false;
-
-  @HostBinding('class.disabled')
-  get isDisabled(): boolean {
-    return this.disabled;
-  }
-
-  @HostListener('click', ['$event'])
-  onHostClick(event: Event): void {
-    if (this.disabled) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  }
-}
+<ng-template #emptyState>
+  <p>No users found.</p>
+</ng-template>
 ```
 
 ## Lifecycle Hooks
 
 ```typescript
-export class DetailComponent implements OnInit, OnChanges, OnDestroy {
-  @Input() id = '';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Subscription } from 'rxjs';
 
-  ngOnInit(): void {}
-  ngOnChanges(): void {}
-  ngOnDestroy(): void {}
+@Component({
+  selector: 'app-dashboard',
+  template: '<p>Dashboard</p>'
+})
+export class DashboardComponent implements OnInit, OnDestroy {
+  private subscription: Subscription = Subscription.EMPTY;
+
+  ngOnInit(): void {
+    // initialize data
+  }
+
+  ngOnDestroy(): void {
+    this.subscription.unsubscribe();
+  }
 }
 ```
+
+For detailed component patterns, see [references/component-patterns.md](references/component-patterns.md).
+
