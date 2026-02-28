@@ -1,32 +1,29 @@
 ---
 name: angular-testing
-description: Write unit and integration tests for Angular v20+ applications using Vitest or Jasmine with TestBed and modern testing patterns. Use for testing components with signals, OnPush change detection, services with inject(), and HTTP interactions. Triggers on test creation, testing signal-based components, mocking dependencies, or setting up test infrastructure. Don't use for E2E testing with Cypress or Playwright, or for testing non-Angular JavaScript/TypeScript code.
+description: Test Angular 14 applications with Jasmine, Karma, and TestBed defaults. Use for component, service, and HTTP unit tests in module-based projects.
 ---
 
-# Angular Testing
+# Angular 14 Testing (Jasmine + Karma + TestBed)
 
-Test Angular v20+ applications with Vitest (recommended) or Jasmine, focusing on signal-based components and modern patterns.
+This skill targets **Angular 14**.
+Use the default Angular 14 unit testing stack: **Jasmine + Karma + TestBed**.
 
-## Vitest Setup (Angular v20+)
+## Default Angular 14 Test Target
 
-Angular v20+ has native Vitest support through the `@angular/build` package.
-
-```bash
-npm install -D vitest jsdom
-```
-
-Configure in angular.json:
+`angular.json` should use Karma for the test builder:
 
 ```json
 {
   "projects": {
-    "your-app": {
+    "my-app": {
       "architect": {
         "test": {
-          "builder": "@angular/build:unit-test",
+          "builder": "@angular-devkit/build-angular:karma",
           "options": {
+            "main": "src/test.ts",
+            "polyfills": "src/polyfills.ts",
             "tsConfig": "tsconfig.spec.json",
-            "buildTarget": "your-app:build"
+            "karmaConfig": "karma.conf.js"
           }
         }
       }
@@ -38,230 +35,100 @@ Configure in angular.json:
 Run tests:
 
 ```bash
-ng test              # Run tests
-ng test --watch      # Watch mode
-ng test --code-coverage  # With coverage
+ng test
+ng test --watch=false --browsers=ChromeHeadless
+ng test --code-coverage
 ```
 
-For Vitest migration from Jasmine and advanced configuration, see [references/vitest-migration.md](references/vitest-migration.md).
-
-## Basic Component Test
+## Component Test with TestBed
 
 ```typescript
-import { describe, it, expect, beforeEach } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Counter } from './counter.component';
+import { CounterComponent } from './counter.component';
 
-describe('Counter', () => {
-  let component: Counter;
-  let fixture: ComponentFixture<Counter>;
-  
+describe('CounterComponent', () => {
+  let fixture: ComponentFixture<CounterComponent>;
+  let component: CounterComponent;
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [Counter], // Standalone component
+      declarations: [CounterComponent],
     }).compileComponents();
-    
-    fixture = TestBed.createComponent(Counter);
+
+    fixture = TestBed.createComponent(CounterComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
-  
-  it('should create', () => {
+
+  it('creates the component', () => {
     expect(component).toBeTruthy();
   });
-  
-  it('should increment count', () => {
-    expect(component.count()).toBe(0);
+
+  it('increments count', () => {
     component.increment();
-    expect(component.count()).toBe(1);
+    expect(component.count).toBe(1);
   });
-  
-  it('should display count in template', () => {
-    component.count.set(5);
+
+  it('renders current count', () => {
+    component.count = 3;
     fixture.detectChanges();
-    
-    const element = fixture.nativeElement.querySelector('.count');
-    expect(element.textContent).toContain('5');
+
+    expect(fixture.nativeElement.textContent).toContain('3');
   });
 });
 ```
 
-## Testing Signals
-
-### Direct Signal Testing
+## Service Test
 
 ```typescript
-import { signal, computed } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { AuthService } from './auth.service';
 
-describe('Signal logic', () => {
-  it('should update computed when signal changes', () => {
-    const count = signal(0);
-    const doubled = computed(() => count() * 2);
-    
-    expect(doubled()).toBe(0);
-    
-    count.set(5);
-    expect(doubled()).toBe(10);
-    
-    count.update(c => c + 1);
-    expect(doubled()).toBe(12);
-  });
-});
-```
+describe('AuthService', () => {
+  let service: AuthService;
 
-### Testing Component Signals
-
-```typescript
-@Component({
-  selector: 'app-todo-list',
-  template: `
-    <ul>
-      @for (todo of filteredTodos(); track todo.id) {
-        <li>{{ todo.text }}</li>
-      }
-    </ul>
-    <p>{{ remaining() }} remaining</p>
-  `,
-})
-export class TodoList {
-  todos = signal<Todo[]>([]);
-  filter = signal<'all' | 'active' | 'done'>('all');
-  
-  filteredTodos = computed(() => {
-    const todos = this.todos();
-    switch (this.filter()) {
-      case 'active': return todos.filter(t => !t.done);
-      case 'done': return todos.filter(t => t.done);
-      default: return todos;
-    }
-  });
-  
-  remaining = computed(() => this.todos().filter(t => !t.done).length);
-}
-
-describe('TodoList', () => {
-  let component: TodoList;
-  let fixture: ComponentFixture<TodoList>;
-  
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [TodoList],
-    }).compileComponents();
-    
-    fixture = TestBed.createComponent(TodoList);
-    component = fixture.componentInstance;
-  });
-  
-  it('should filter active todos', () => {
-    component.todos.set([
-      { id: '1', text: 'Task 1', done: false },
-      { id: '2', text: 'Task 2', done: true },
-      { id: '3', text: 'Task 3', done: false },
-    ]);
-    
-    component.filter.set('active');
-    
-    expect(component.filteredTodos().length).toBe(2);
-    expect(component.remaining()).toBe(2);
-  });
-});
-```
-
-## Testing OnPush Components
-
-OnPush components require explicit change detection:
-
-```typescript
-@Component({
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<span>{{ data().name }}</span>`,
-})
-export class OnPushCmpt {
-  data = input.required<{ name: string }>();
-}
-
-describe('OnPushCmpt', () => {
-  it('should update when input signal changes', () => {
-    const fixture = TestBed.createComponent(OnPushCmpt);
-    
-    // Set input using setInput (for signal inputs)
-    fixture.componentRef.setInput('data', { name: 'Initial' });
-    fixture.detectChanges();
-    
-    expect(fixture.nativeElement.textContent).toContain('Initial');
-    
-    // Update input
-    fixture.componentRef.setInput('data', { name: 'Updated' });
-    fixture.detectChanges();
-    
-    expect(fixture.nativeElement.textContent).toContain('Updated');
-  });
-});
-```
-
-## Testing Services
-
-### Basic Service Test
-
-```typescript
-@Injectable({ providedIn: 'root' })
-export class CounterService {
-  private _count = signal(0);
-  readonly count = this._count.asReadonly();
-  
-  increment() { this._count.update(c => c + 1); }
-  reset() { this._count.set(0); }
-}
-
-describe('CounterService', () => {
-  let service: CounterService;
-  
   beforeEach(() => {
     TestBed.configureTestingModule({});
-    service = TestBed.inject(CounterService);
+    service = TestBed.inject(AuthService);
   });
-  
-  it('should increment count', () => {
-    expect(service.count()).toBe(0);
-    service.increment();
-    expect(service.count()).toBe(1);
+
+  it('returns false before login', () => {
+    expect(service.isLoggedIn()).toBeFalse();
   });
 });
 ```
 
-### Service with HTTP
+## HTTP Service Test (Angular 14 Pattern)
 
 ```typescript
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { UserService } from './user.service';
 
 describe('UserService', () => {
   let service: UserService;
   let httpMock: HttpTestingController;
-  
+
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
-      ],
+      imports: [HttpClientTestingModule],
     });
-    
+
     service = TestBed.inject(UserService);
     httpMock = TestBed.inject(HttpTestingController);
   });
-  
+
   afterEach(() => {
-    httpMock.verify(); // Verify no outstanding requests
+    httpMock.verify();
   });
-  
-  it('should fetch user by id', () => {
-    const mockUser = { id: '1', name: 'Test User' };
-    
+
+  it('fetches user by id', () => {
+    const mockUser = { id: '1', name: 'Ava' };
+
     service.getUser('1').subscribe(user => {
       expect(user).toEqual(mockUser);
     });
-    
+
     const req = httpMock.expectOne('/api/users/1');
     expect(req.request.method).toBe('GET');
     req.flush(mockUser);
@@ -269,189 +136,58 @@ describe('UserService', () => {
 });
 ```
 
-## Mocking Dependencies
-
-### Using Vitest Mocks
+## Testing `@Input()` and `@Output()`
 
 ```typescript
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { Component, EventEmitter, Input, Output } from '@angular/core';
 
-describe('UserProfile', () => {
-  const mockUserService = {
-    getUser: vi.fn(),
-    updateUser: vi.fn(),
-    user: signal<User | null>(null),
-  };
-  
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    mockUserService.getUser.mockReturnValue(of({ id: '1', name: 'Test' }));
-    
-    await TestBed.configureTestingModule({
-      imports: [UserProfile],
-      providers: [
-        { provide: UserService, useValue: mockUserService },
-      ],
-    }).compileComponents();
-  });
-  
-  it('should call getUser on init', () => {
-    const fixture = TestBed.createComponent(UserProfile);
-    fixture.detectChanges();
-    
-    expect(mockUserService.getUser).toHaveBeenCalledWith('1');
-  });
-});
-```
-
-### Mock Signal-Based Service
-
-```typescript
-const mockAuth = {
-  user: signal<User | null>(null),
-  isAuthenticated: computed(() => mockAuth.user() !== null),
-  login: vi.fn(),
-  logout: vi.fn(),
-};
-
-beforeEach(async () => {
-  await TestBed.configureTestingModule({
-    imports: [ProtectedPage],
-    providers: [
-      { provide: AuthService, useValue: mockAuth },
-    ],
-  }).compileComponents();
-});
-
-it('should show content when authenticated', () => {
-  mockAuth.user.set({ id: '1', name: 'Test User' });
-  
-  const fixture = TestBed.createComponent(ProtectedPage);
-  fixture.detectChanges();
-  
-  expect(fixture.nativeElement.querySelector('.protected-content')).toBeTruthy();
-});
-```
-
-## Testing Inputs and Outputs
-
-```typescript
 @Component({
   selector: 'app-item',
-  template: `<div (click)="select()">{{ item().name }}</div>`,
+  template: `<button (click)="select()">{{ item?.name }}</button>`,
 })
-export class ItemCmpt {
-  item = input.required<Item>();
-  selected = output<Item>();
-  
-  select() {
-    this.selected.emit(this.item());
+export class ItemComponent {
+  @Input() item: { id: string; name: string } | null = null;
+  @Output() selected = new EventEmitter<{ id: string; name: string }>();
+
+  select(): void {
+    if (this.item) {
+      this.selected.emit(this.item);
+    }
   }
 }
+```
 
-describe('ItemCmpt', () => {
-  it('should emit selected event on click', () => {
-    const fixture = TestBed.createComponent(ItemCmpt);
-    const item: Item = { id: '1', name: 'Test Item' };
-    
-    fixture.componentRef.setInput('item', item);
-    fixture.detectChanges();
-    
-    let emittedItem: Item | undefined;
-    fixture.componentInstance.selected.subscribe(i => emittedItem = i);
-    
-    fixture.nativeElement.querySelector('div').click();
-    
-    expect(emittedItem).toEqual(item);
-  });
+```typescript
+it('emits selected item on click', () => {
+  const fixture = TestBed.createComponent(ItemComponent);
+  const item = { id: '1', name: 'Notebook' };
+
+  fixture.componentInstance.item = item;
+  fixture.detectChanges();
+
+  let emitted: { id: string; name: string } | undefined;
+  fixture.componentInstance.selected.subscribe(value => (emitted = value));
+
+  fixture.nativeElement.querySelector('button').click();
+  expect(emitted).toEqual(item);
 });
 ```
 
-## Testing Async Operations
-
-### Using fakeAsync
+## Async Testing Helpers
 
 ```typescript
-import { fakeAsync, tick, flush } from '@angular/core/testing';
+import { fakeAsync, tick } from '@angular/core/testing';
 
-it('should debounce search', fakeAsync(() => {
-  const fixture = TestBed.createComponent(SearchCmpt);
+it('debounces search', fakeAsync(() => {
+  const fixture = TestBed.createComponent(SearchComponent);
   fixture.detectChanges();
-  
-  fixture.componentInstance.query.set('test');
-  
-  tick(300); // Advance time for debounce
+
+  fixture.componentInstance.query = 'angular';
+  fixture.componentInstance.onQueryChange();
+
+  tick(300);
   fixture.detectChanges();
-  
-  expect(fixture.componentInstance.results().length).toBeGreaterThan(0);
-  
-  flush(); // Flush remaining timers
+
+  expect(fixture.componentInstance.results.length).toBeGreaterThan(0);
 }));
 ```
-
-### Using waitForAsync
-
-```typescript
-import { waitForAsync } from '@angular/core/testing';
-
-it('should load data', waitForAsync(() => {
-  const fixture = TestBed.createComponent(DataCmpt);
-  fixture.detectChanges();
-  
-  fixture.whenStable().then(() => {
-    fixture.detectChanges();
-    expect(fixture.componentInstance.data()).toBeDefined();
-  });
-}));
-```
-
-## Testing HTTP Resources
-
-```typescript
-@Component({
-  template: `
-    @if (userResource.isLoading()) {
-      <p>Loading...</p>
-    } @else if (userResource.hasValue()) {
-      <p>{{ userResource.value().name }}</p>
-    }
-  `,
-})
-export class UserCmpt {
-  userId = signal('1');
-  userResource = httpResource<User>(() => `/api/users/${this.userId()}`);
-}
-
-describe('UserCmpt', () => {
-  let httpMock: HttpTestingController;
-  
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [UserCmpt],
-      providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
-      ],
-    }).compileComponents();
-    
-    httpMock = TestBed.inject(HttpTestingController);
-  });
-  
-  it('should display user name after loading', () => {
-    const fixture = TestBed.createComponent(UserCmpt);
-    fixture.detectChanges();
-    
-    expect(fixture.nativeElement.textContent).toContain('Loading');
-    
-    const req = httpMock.expectOne('/api/users/1');
-    req.flush({ id: '1', name: 'John Doe' });
-    fixture.detectChanges();
-    
-    expect(fixture.nativeElement.textContent).toContain('John Doe');
-  });
-});
-```
-
-For advanced testing patterns including component harnesses, router testing, form testing, and directive testing, see [references/testing-patterns.md](references/testing-patterns.md).
-
-For Vitest migration from Jasmine, see [references/vitest-migration.md](references/vitest-migration.md).
