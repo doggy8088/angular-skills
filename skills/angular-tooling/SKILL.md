@@ -1,18 +1,18 @@
 ---
 name: angular-tooling
-description: Use Angular CLI and development tools effectively in Angular v20+ projects. Use for project setup, code generation, building, testing, and configuration. Triggers on creating new projects, generating components/services/modules, configuring builds, running tests, or optimizing production builds. Don't use for Nx workspace commands, custom Webpack configurations, or non-Angular CLI build systems like Vite standalone or esbuild direct usage.
+description: Use Angular CLI and development tools effectively in Angular 18 projects. Use for project setup, code generation, building, testing, and configuration. Triggers on creating new projects, generating components/services/modules, configuring builds, running tests, or optimizing production builds. Don't use for Nx workspace commands, custom Webpack configurations, or non-Angular CLI build systems like Vite standalone or esbuild direct usage.
 ---
 
 # Angular Tooling
 
-Use Angular CLI and development tools for efficient Angular v20+ development.
+Use Angular CLI and development tools for efficient Angular 18 development.
 
 ## Project Setup
 
 ### Create New Project
 
 ```bash
-# Create new standalone project (default in v20+)
+# Create new standalone project (default)
 ng new my-app
 
 # With specific options
@@ -333,7 +333,7 @@ npx esbuild-visualizer --metadata dist/my-app/browser/stats.json --open
 ## Caching
 
 ```bash
-# Enable persistent build cache (default in v20+)
+# Enable persistent build cache
 # Configured in angular.json:
 {
   "cli": {

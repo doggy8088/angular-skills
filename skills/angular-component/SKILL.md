@@ -1,11 +1,11 @@
 ---
 name: angular-component
-description: Create modern Angular standalone components following v20+ best practices. Use for building UI components with signal-based inputs/outputs, OnPush change detection, host bindings, content projection, and lifecycle hooks. Triggers on component creation, refactoring class-based inputs to signals, adding host bindings, or implementing accessible interactive components.
+description: Create modern Angular components with Angular 18-compatible best practices. Use for building UI components with signal-based inputs/outputs, OnPush change detection, host bindings, content projection, and lifecycle hooks. Triggers on component creation, refactoring class-based inputs to signals, adding host bindings, or implementing accessible interactive components.
 ---
 
 # Angular Component
 
-Create standalone components for Angular v20+. Components are standalone by default—do NOT set `standalone: true`.
+Create components for Angular 18+. Standalone components must explicitly set `standalone: true`; otherwise, declare the component in an NgModule.
 
 ## Component Structure
 
@@ -14,6 +14,7 @@ import { Component, ChangeDetectionStrategy, input, output, computed } from '@an
 
 @Component({
   selector: 'app-user-card',
+  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     'class': 'user-card',
@@ -274,6 +275,7 @@ Use `NgOptimizedImage` for static images:
 import { NgOptimizedImage } from '@angular/common';
 
 @Component({
+  standalone: true,
   imports: [NgOptimizedImage],
   template: `
     <img ngSrc="/assets/hero.jpg" width="800" height="600" priority />

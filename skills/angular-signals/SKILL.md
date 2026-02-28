@@ -1,6 +1,6 @@
 ---
 name: angular-signals
-description: Implement signal-based reactive state management in Angular v20+. Use for creating reactive state with signal(), derived state with computed(), dependent state with linkedSignal(), and side effects with effect(). Triggers on state management questions, converting from BehaviorSubject/Observable patterns to signals, or implementing reactive data flows.
+description: Implement signal-based reactive state management in Angular 18+. Use for creating reactive state with signal(), derived state with computed(), dependent state with signal() + effect(), and side effects with effect(). Triggers on state management questions, converting from BehaviorSubject/Observable patterns to signals, or implementing reactive data flows.
 ---
 
 # Angular Signals
@@ -62,35 +62,30 @@ const totalPrice = computed(() =>
 );
 ```
 
-### linkedSignal() - Dependent State with Reset
+### Dependent State Reset Pattern (Angular 18 Baseline)
 
 ```typescript
-import { signal, linkedSignal } from '@angular/core';
+import { signal, computed, effect } from '@angular/core';
 
 const options = signal(['A', 'B', 'C']);
+const selected = signal<string | null>(options()[0] ?? null);
 
-// Resets to first option when options change
-const selected = linkedSignal(() => options()[0]);
+// Keep selected value valid when options change
+effect(() => {
+  const currentOptions = options();
+  const current = selected();
 
-console.log(selected()); // "A"
-selected.set('B');       // User selects B
-console.log(selected()); // "B"
-options.set(['X', 'Y']); // Options change
-console.log(selected()); // "X" - auto-reset to first
+  if (current && currentOptions.includes(current)) {
+    return;
+  }
 
-// With previous value access
-const items = signal<Item[]>([]);
+  selected.set(currentOptions[0] ?? null);
+});
 
-const selectedItem = linkedSignal<Item[], Item | null>({
-  source: () => items(),
-  computation: (newItems, previous) => {
-    // Try to preserve selection if item still exists
-    const prevItem = previous?.value;
-    if (prevItem && newItems.some(i => i.id === prevItem.id)) {
-      return prevItem;
-    }
-    return newItems[0] ?? null;
-  },
+// Derived state still uses computed()
+const selectedIndex = computed(() => {
+  const current = selected();
+  return current ? options().indexOf(current) : -1;
 });
 ```
 
@@ -299,4 +294,4 @@ export class Auth {
 }
 ```
 
-For advanced patterns including resource(), see [references/signal-patterns.md](references/signal-patterns.md).
+For advanced patterns, see [references/signal-patterns.md](references/signal-patterns.md).

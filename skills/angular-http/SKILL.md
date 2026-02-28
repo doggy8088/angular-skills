@@ -1,176 +1,78 @@
 ---
 name: angular-http
-description: Implement HTTP data fetching in Angular v20+ using resource(), httpResource(), and HttpClient. Use for API calls, data loading with signals, request/response handling, and interceptors. Triggers on data fetching, API integration, loading states, error handling, or converting Observable-based HTTP to signal-based patterns.
+description: Implement HTTP data fetching in Angular 18 with HttpClient and provideHttpClient. Use for API calls, request/response handling, loading and error states, retry logic, and interceptors. Newer signal resource APIs are optional and documented separately.
 ---
 
-# Angular HTTP & Data Fetching
+# Angular HTTP & Data Fetching (Angular 18 Baseline)
 
-Fetch data in Angular using signal-based `resource()`, `httpResource()`, and the traditional `HttpClient`.
+Use **HttpClient** with `provideHttpClient()` as the primary/default HTTP approach in Angular 18.
 
-## httpResource() - Signal-Based HTTP
-
-`httpResource()` wraps HttpClient with signal-based state management:
+## Basic Setup
 
 ```typescript
-import { Component, signal } from '@angular/core';
-import { httpResource } from '@angular/common/http';
+// app.config.ts
+import { ApplicationConfig } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
 
-interface User {
+export const appConfig: ApplicationConfig = {
+  providers: [provideHttpClient()],
+};
+```
+
+```typescript
+// users.service.ts
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+
+export interface User {
   id: number;
   name: string;
   email: string;
 }
 
-@Component({
-  selector: 'app-user-profile',
-  template: `
-    @if (userResource.isLoading()) {
-      <p>Loading...</p>
-    } @else if (userResource.error()) {
-      <p>Error: {{ userResource.error()?.message }}</p>
-      <button (click)="userResource.reload()">Retry</button>
-    } @else if (userResource.hasValue()) {
-      <h1>{{ userResource.value().name }}</h1>
-      <p>{{ userResource.value().email }}</p>
-    }
-  `,
-})
-export class UserProfile {
-  userId = signal('123');
-  
-  // Reactive HTTP resource - refetches when userId changes
-  userResource = httpResource<User>(() => `/api/users/${this.userId()}`);
+@Injectable({ providedIn: 'root' })
+export class UsersService {
+  private http = inject(HttpClient);
+
+  getUser(id: string) {
+    return this.http.get<User>(`/api/users/${id}`);
+  }
+
+  getUsers() {
+    return this.http.get<User[]>('/api/users');
+  }
 }
 ```
 
-### httpResource Options
-
-```typescript
-// Simple GET request
-userResource = httpResource<User>(() => `/api/users/${this.userId()}`);
-
-// With full request options
-userResource = httpResource<User>(() => ({
-  url: `/api/users/${this.userId()}`,
-  method: 'GET',
-  headers: { 'Authorization': `Bearer ${this.token()}` },
-  params: { include: 'profile' },
-}));
-
-// With default value
-usersResource = httpResource<User[]>(() => '/api/users', {
-  defaultValue: [],
-});
-
-// Skip request when params undefined
-userResource = httpResource<User>(() => {
-  const id = this.userId();
-  return id ? `/api/users/${id}` : undefined;
-});
-```
-
-### Resource State
-
-```typescript
-// Status signals
-userResource.value()      // Current value or undefined
-userResource.hasValue()   // Boolean - has resolved value
-userResource.error()      // Error or undefined
-userResource.isLoading()  // Boolean - currently loading
-userResource.status()     // 'idle' | 'loading' | 'reloading' | 'resolved' | 'error' | 'local'
-
-// Actions
-userResource.reload()     // Manually trigger reload
-userResource.set(value)   // Set local value
-userResource.update(fn)   // Update local value
-```
-
-## resource() - Generic Async Data
-
-For non-HTTP async operations or custom fetch logic:
-
-```typescript
-import { resource, signal } from '@angular/core';
-
-@Component({...})
-export class Search {
-  query = signal('');
-  
-  searchResource = resource({
-    // Reactive params - triggers reload when changed
-    params: () => ({ q: this.query() }),
-    
-    // Async loader function
-    loader: async ({ params, abortSignal }) => {
-      if (!params.q) return [];
-      
-      const response = await fetch(`/api/search?q=${params.q}`, {
-        signal: abortSignal,
-      });
-      return response.json() as Promise<SearchResult[]>;
-    },
-  });
-}
-```
-
-### Resource with Default Value
-
-```typescript
-todosResource = resource({
-  defaultValue: [] as Todo[],
-  params: () => ({ filter: this.filter() }),
-  loader: async ({ params }) => {
-    const res = await fetch(`/api/todos?filter=${params.filter}`);
-    return res.json();
-  },
-});
-
-// value() returns Todo[] (never undefined)
-```
-
-### Conditional Loading
-
-```typescript
-const userId = signal<string | null>(null);
-
-userResource = resource({
-  params: () => {
-    const id = userId();
-    // Return undefined to skip loading
-    return id ? { id } : undefined;
-  },
-  loader: async ({ params }) => {
-    return fetch(`/api/users/${params.id}`).then(r => r.json());
-  },
-});
-// Status is 'idle' when params returns undefined
-```
-
-## HttpClient - Traditional Approach
-
-For complex scenarios or when you need Observable operators:
+## HttpClient in Components
 
 ```typescript
 import { Component, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { UsersService } from './users.service';
 
-@Component({...})
-export class Users {
-  private http = inject(HttpClient);
-  
-  // Convert Observable to Signal
-  users = toSignal(
-    this.http.get<User[]>('/api/users'),
-    { initialValue: [] }
-  );
-  
-  // Or use Observable directly
-  users$ = this.http.get<User[]>('/api/users');
+@Component({
+  selector: 'app-user-list',
+  template: `
+    @if (users().length === 0) {
+      <p>No users loaded</p>
+    } @else {
+      <ul>
+        @for (user of users(); track user.id) {
+          <li>{{ user.name }} ({{ user.email }})</li>
+        }
+      </ul>
+    }
+  `,
+})
+export class UserList {
+  private usersService = inject(UsersService);
+
+  users = toSignal(this.usersService.getUsers(), { initialValue: [] });
 }
 ```
 
-### HTTP Methods
+## HTTP Methods
 
 ```typescript
 private http = inject(HttpClient);
@@ -201,20 +103,20 @@ deleteUser(id: string) {
 }
 ```
 
-### Request Options
+## Request Options
 
 ```typescript
 this.http.get<User[]>('/api/users', {
   headers: {
-    'Authorization': 'Bearer token',
-    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+    'X-Client-Version': 'web-1',
   },
   params: {
     page: '1',
-    limit: '10',
+    limit: '20',
     sort: 'name',
   },
-  observe: 'response', // Get full HttpResponse
+  observe: 'response',
   responseType: 'json',
 });
 ```
@@ -224,26 +126,24 @@ this.http.get<User[]>('/api/users', {
 ### Functional Interceptor (Recommended)
 
 ```typescript
-// auth.interceptor.ts
-import { HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { Router } from '@angular/router';
 import { inject } from '@angular/core';
+import { catchError, tap, throwError } from 'rxjs';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  const authService = inject(Auth);
-  const token = authService.token();
-  
-  if (token) {
-    req = req.clone({
+  const token = inject(AuthService).token();
+  if (!token) return next(req);
+
+  return next(
+    req.clone({
       setHeaders: { Authorization: `Bearer ${token}` },
-    });
-  }
-  
-  return next(req);
+    })
+  );
 };
 
-// error.interceptor.ts
-export const errorInterceptor: HttpInterceptorFn = (req, next) => {
-  return next(req).pipe(
+export const errorInterceptor: HttpInterceptorFn = (req, next) =>
+  next(req).pipe(
     catchError((error: HttpErrorResponse) => {
       if (error.status === 401) {
         inject(Router).navigate(['/login']);
@@ -251,9 +151,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       return throwError(() => error);
     })
   );
-};
 
-// logging.interceptor.ts
 export const loggingInterceptor: HttpInterceptorFn = (req, next) => {
   const started = Date.now();
   return next(req).pipe(
@@ -268,17 +166,13 @@ export const loggingInterceptor: HttpInterceptorFn = (req, next) => {
 ### Register Interceptors
 
 ```typescript
-// app.config.ts
+import { ApplicationConfig } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideHttpClient(
-      withInterceptors([
-        authInterceptor,
-        errorInterceptor,
-        loggingInterceptor,
-      ])
+      withInterceptors([authInterceptor, errorInterceptor, loggingInterceptor])
     ),
   ],
 };
@@ -286,42 +180,17 @@ export const appConfig: ApplicationConfig = {
 
 ## Error Handling
 
-### With httpResource
-
 ```typescript
-@Component({
-  template: `
-    @if (userResource.error(); as error) {
-      <div class="error">
-        <p>{{ getErrorMessage(error) }}</p>
-        <button (click)="userResource.reload()">Retry</button>
-      </div>
-    }
-  `,
-})
-export class UserCmpt {
-  userResource = httpResource<User>(() => `/api/users/${this.userId()}`);
-  
-  getErrorMessage(error: unknown): string {
-    if (error instanceof HttpErrorResponse) {
-      return error.error?.message || `Error ${error.status}: ${error.statusText}`;
-    }
-    return 'An unexpected error occurred';
-  }
-}
-```
-
-### With HttpClient
-
-```typescript
-import { catchError, retry } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { catchError, retry, throwError } from 'rxjs';
 
 getUser(id: string) {
   return this.http.get<User>(`/api/users/${id}`).pipe(
-    retry(2), // Retry up to 2 times
+    retry(2),
     catchError((error: HttpErrorResponse) => {
       console.error('Error fetching user:', error);
-      return throwError(() => new Error('Failed to load user'));
+      const message = error.error?.message ?? 'Failed to load user';
+      return throwError(() => new Error(message));
     })
   );
 }
@@ -330,37 +199,116 @@ getUser(id: string) {
 ## Loading States Pattern
 
 ```typescript
+import { Component, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+
 @Component({
+  selector: 'app-user-profile',
   template: `
-    @switch (dataResource.status()) {
-      @case ('idle') {
-        <p>Enter a search term</p>
-      }
-      @case ('loading') {
-        <app-spinner />
-      }
-      @case ('reloading') {
-        <app-data [data]="dataResource.value()" />
-        <app-spinner size="small" />
-      }
-      @case ('resolved') {
-        <app-data [data]="dataResource.value()" />
-      }
-      @case ('error') {
-        <app-error 
-          [error]="dataResource.error()" 
-          (retry)="dataResource.reload()" 
-        />
-      }
+    @if (isLoading()) {
+      <p>Loading...</p>
+    } @else if (error()) {
+      <p>Error: {{ error() }}</p>
+      <button (click)="loadUser()">Retry</button>
+    } @else if (user()) {
+      <h1>{{ user()!.name }}</h1>
+      <p>{{ user()!.email }}</p>
     }
   `,
 })
-export class Data {
+export class UserProfile {
+  private http = inject(HttpClient);
+
+  user = signal<User | null>(null);
+  isLoading = signal(false);
+  error = signal<string | null>(null);
+
+  async loadUser() {
+    this.isLoading.set(true);
+    this.error.set(null);
+
+    try {
+      const result = await firstValueFrom(this.http.get<User>('/api/users/123'));
+      this.user.set(result);
+    } catch {
+      this.error.set('Unable to load user');
+    } finally {
+      this.isLoading.set(false);
+    }
+  }
+}
+```
+
+## Request Cancellation
+
+```typescript
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { catchError, debounceTime, distinctUntilChanged, filter, of, switchMap } from 'rxjs';
+
+@Component({...})
+export class SearchUsers {
+  private http = inject(HttpClient);
+  private destroyRef = inject(DestroyRef);
+
   query = signal('');
-  dataResource = httpResource<Data[]>(() => 
-    this.query() ? `/api/search?q=${this.query()}` : undefined
+
+  results = toSignal(
+    toObservable(this.query).pipe(
+      debounceTime(300),
+      distinctUntilChanged(),
+      filter((q) => q.length >= 2),
+      switchMap((q) =>
+        this.http.get<User[]>(`/api/search?q=${q}`).pipe(
+          catchError(() => of([]))
+        )
+      ),
+      takeUntilDestroyed(this.destroyRef)
+    ),
+    { initialValue: [] }
   );
 }
 ```
 
-For advanced patterns, see [references/http-patterns.md](references/http-patterns.md).
+## Testing HTTP
+
+```typescript
+import { TestBed } from '@angular/core/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
+import { provideHttpClient } from '@angular/common/http';
+
+describe('UsersService', () => {
+  let service: UsersService;
+  let httpMock: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [UsersService, provideHttpClient(), provideHttpClientTesting()],
+    });
+
+    service = TestBed.inject(UsersService);
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  it('creates a user', () => {
+    const body = { name: 'Test', email: 'test@example.com' };
+
+    service.createUser(body).subscribe((user) => {
+      expect(user.name).toBe('Test');
+    });
+
+    const req = httpMock.expectOne('/api/users');
+    expect(req.request.method).toBe('POST');
+    req.flush({ id: 1, ...body });
+  });
+
+  afterEach(() => httpMock.verify());
+});
+```
+
+For advanced HttpClient patterns, see [references/http-patterns.md](references/http-patterns.md).

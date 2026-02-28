@@ -1,11 +1,11 @@
 ---
 name: angular-ssr
-description: Implement server-side rendering and hydration in Angular v20+ using @angular/ssr. Use for SSR setup, hydration strategies, prerendering static pages, and handling browser-only APIs. Triggers on SSR configuration, fixing hydration mismatches, prerendering routes, or making code SSR-compatible.
+description: Implement server-side rendering and hydration in Angular 18 using @angular/ssr. Use for SSR setup, hydration strategies, prerendering static pages, and handling browser-only APIs. Triggers on SSR configuration, fixing hydration mismatches, prerendering routes, or making code SSR-compatible.
 ---
 
 # Angular SSR
 
-Implement server-side rendering, hydration, and prerendering in Angular v20+.
+Implement server-side rendering, hydration, and prerendering in Angular 18.
 
 ## Setup
 
@@ -112,32 +112,34 @@ export const appConfig: ApplicationConfig = {
 };
 ```
 
-### Incremental Hydration
+### Deferred Loading with `@defer`
 
-Defer hydration of specific components:
+In Angular 18, hydration is configured at the app level with `provideClientHydration()`. Use `@defer` to delay loading and rendering of heavy UI blocks:
 
 ```typescript
 @Component({
   template: `
-    <!-- Hydrate when visible -->
-    @defer (hydrate on viewport) {
+    <!-- Load when visible -->
+    @defer (on viewport) {
       <app-comments [postId]="postId" />
     } @placeholder {
       <div class="comments-placeholder">Loading comments...</div>
     }
     
-    <!-- Hydrate on interaction -->
-    @defer (hydrate on interaction) {
+    <!-- Load on interaction -->
+    @defer (on interaction) {
       <app-interactive-chart [data]="chartData" />
+    } @placeholder {
+      <button type="button">Load chart</button>
     }
     
-    <!-- Hydrate on idle -->
-    @defer (hydrate on idle) {
+    <!-- Load on idle -->
+    @defer (on idle) {
       <app-recommendations />
     }
     
-    <!-- Never hydrate (static only) -->
-    @defer (hydrate never) {
+    <!-- Conditional deferred block -->
+    @defer (when showFooter) {
       <app-static-footer />
     }
   `,
@@ -145,20 +147,20 @@ Defer hydration of specific components:
 export class Post {
   postId = input.required<string>();
   chartData = input.required<ChartData>();
+  showFooter = false;
 }
 ```
 
-### Hydration Triggers
+### Defer Triggers
 
 | Trigger | Description |
 |---------|-------------|
-| `hydrate on viewport` | When element enters viewport |
-| `hydrate on interaction` | On click, focus, or input |
-| `hydrate on idle` | When browser is idle |
-| `hydrate on immediate` | Immediately after load |
-| `hydrate on timer(ms)` | After specified delay |
-| `hydrate when condition` | When expression is true |
-| `hydrate never` | Never hydrate (static) |
+| `on viewport` | Load when element enters viewport |
+| `on interaction` | Load on click, focus, or input |
+| `on idle` | Load when browser is idle |
+| `on immediate` | Load immediately after render |
+| `on timer(ms)` | Load after specified delay |
+| `when condition` | Load when expression is true |
 
 ### Event Replay
 

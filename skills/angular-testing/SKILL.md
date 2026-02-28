@@ -1,21 +1,17 @@
 ---
 name: angular-testing
-description: Write unit and integration tests for Angular v20+ applications using Vitest or Jasmine with TestBed and modern testing patterns. Use for testing components with signals, OnPush change detection, services with inject(), and HTTP interactions. Triggers on test creation, testing signal-based components, mocking dependencies, or setting up test infrastructure. Don't use for E2E testing with Cypress or Playwright, or for testing non-Angular JavaScript/TypeScript code.
+description: Write unit and integration tests for Angular 18 applications using Jasmine + Karma with TestBed and modern testing patterns. Use for testing components with signals, OnPush change detection, services with inject(), and HTTP interactions. Triggers on test creation, testing signal-based components, mocking dependencies, or setting up test infrastructure. Don't use for E2E testing with Cypress or Playwright, or for testing non-Angular JavaScript/TypeScript code.
 ---
 
 # Angular Testing
 
-Test Angular v20+ applications with Vitest (recommended) or Jasmine, focusing on signal-based components and modern patterns.
+Test Angular 18 applications with Jasmine + Karma (default), focusing on signal-based components and modern patterns.
 
-## Vitest Setup (Angular v20+)
+## Default Test Runner (Angular 18)
 
-Angular v20+ has native Vitest support through the `@angular/build` package.
+Angular 18 projects use Jasmine + Karma by default.
 
-```bash
-npm install -D vitest jsdom
-```
-
-Configure in angular.json:
+Default `angular.json` test target:
 
 ```json
 {
@@ -23,10 +19,11 @@ Configure in angular.json:
     "your-app": {
       "architect": {
         "test": {
-          "builder": "@angular/build:unit-test",
+          "builder": "@angular-devkit/build-angular:karma",
           "options": {
+            "polyfills": ["zone.js", "zone.js/testing"],
             "tsConfig": "tsconfig.spec.json",
-            "buildTarget": "your-app:build"
+            "karmaConfig": "karma.conf.js"
           }
         }
       }
@@ -43,12 +40,11 @@ ng test --watch      # Watch mode
 ng test --code-coverage  # With coverage
 ```
 
-For Vitest migration from Jasmine and advanced configuration, see [references/vitest-migration.md](references/vitest-migration.md).
+For optional Vitest migration, see [references/vitest-migration.md](references/vitest-migration.md).
 
 ## Basic Component Test
 
 ```typescript
-import { describe, it, expect, beforeEach } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Counter } from './counter.component';
 
@@ -271,21 +267,20 @@ describe('UserService', () => {
 
 ## Mocking Dependencies
 
-### Using Vitest Mocks
+### Using Jasmine Spies
 
 ```typescript
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-
 describe('UserProfile', () => {
   const mockUserService = {
-    getUser: vi.fn(),
-    updateUser: vi.fn(),
+    getUser: jasmine.createSpy('getUser'),
+    updateUser: jasmine.createSpy('updateUser'),
     user: signal<User | null>(null),
   };
   
   beforeEach(async () => {
-    vi.clearAllMocks();
-    mockUserService.getUser.mockReturnValue(of({ id: '1', name: 'Test' }));
+    mockUserService.getUser.calls.reset();
+    mockUserService.updateUser.calls.reset();
+    mockUserService.getUser.and.returnValue(of({ id: '1', name: 'Test' }));
     
     await TestBed.configureTestingModule({
       imports: [UserProfile],
@@ -310,8 +305,8 @@ describe('UserProfile', () => {
 const mockAuth = {
   user: signal<User | null>(null),
   isAuthenticated: computed(() => mockAuth.user() !== null),
-  login: vi.fn(),
-  logout: vi.fn(),
+  login: jasmine.createSpy('login'),
+  logout: jasmine.createSpy('logout'),
 };
 
 beforeEach(async () => {
@@ -405,48 +400,65 @@ it('should load data', waitForAsync(() => {
 }));
 ```
 
-## Testing HTTP Resources
+## Testing HTTP Components
 
 ```typescript
+import { Component, inject, signal } from '@angular/core';
+import { HttpClient, provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
+
+interface User {
+  id: string;
+  name: string;
+}
+
 @Component({
   template: `
-    @if (userResource.isLoading()) {
+    @if (loading()) {
       <p>Loading...</p>
-    } @else if (userResource.hasValue()) {
-      <p>{{ userResource.value().name }}</p>
+    } @else if (user()) {
+      <p>{{ user()?.name }}</p>
     }
   `,
 })
 export class UserCmpt {
-  userId = signal('1');
-  userResource = httpResource<User>(() => `/api/users/${this.userId()}`);
+  private http = inject(HttpClient);
+  loading = signal(true);
+  user = signal<User | null>(null);
+
+  ngOnInit() {
+    this.http.get<User>('/api/users/1').subscribe((value) => {
+      this.user.set(value);
+      this.loading.set(false);
+    });
+  }
 }
 
 describe('UserCmpt', () => {
   let httpMock: HttpTestingController;
-  
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [UserCmpt],
-      providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
-      ],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
-    
+
     httpMock = TestBed.inject(HttpTestingController);
   });
-  
+
   it('should display user name after loading', () => {
     const fixture = TestBed.createComponent(UserCmpt);
     fixture.detectChanges();
-    
+
     expect(fixture.nativeElement.textContent).toContain('Loading');
-    
+
     const req = httpMock.expectOne('/api/users/1');
     req.flush({ id: '1', name: 'John Doe' });
     fixture.detectChanges();
-    
+
     expect(fixture.nativeElement.textContent).toContain('John Doe');
   });
 });
@@ -454,4 +466,4 @@ describe('UserCmpt', () => {
 
 For advanced testing patterns including component harnesses, router testing, form testing, and directive testing, see [references/testing-patterns.md](references/testing-patterns.md).
 
-For Vitest migration from Jasmine, see [references/vitest-migration.md](references/vitest-migration.md).
+For an optional migration path to Vitest, see [references/vitest-migration.md](references/vitest-migration.md).

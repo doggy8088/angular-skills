@@ -1,11 +1,11 @@
 ---
 name: angular-directives
-description: Create custom directives in Angular v20+ for DOM manipulation and behavior extension. Use for attribute directives that modify element behavior/appearance, structural directives for portals/overlays, and host directives for composition. Triggers on creating reusable DOM behaviors, extending element functionality, or composing behaviors across components. Note - use native @if/@for/@switch for control flow, not custom structural directives.
+description: Create custom directives in Angular 18 for DOM manipulation and behavior extension. Use for attribute directives that modify element behavior/appearance, structural directives for portals/overlays, and host directives for composition. Triggers on creating reusable DOM behaviors, extending element functionality, or composing behaviors across components. Note - use native @if/@for/@switch for control flow, not custom structural directives.
 ---
 
 # Angular Directives
 
-Create custom directives for reusable DOM manipulation and behavior in Angular v20+.
+Create custom directives for reusable DOM manipulation and behavior in Angular 18.
 
 ## Attribute Directives
 
