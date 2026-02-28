@@ -1,302 +1,232 @@
 ---
 name: angular-signals
-description: Implement signal-based reactive state management in Angular v20+. Use for creating reactive state with signal(), derived state with computed(), dependent state with linkedSignal(), and side effects with effect(). Triggers on state management questions, converting from BehaviorSubject/Observable patterns to signals, or implementing reactive data flows.
+description: Implement reactive state management in Angular 8 with RxJS. Use for BehaviorSubject and Subject state/event streams, combineLatest view models, shareReplay caching, async pipe template binding, and facade service architecture.
 ---
 
-# Angular Signals
+# Angular 8 Reactive State Patterns (RxJS)
 
-Signals are Angular's reactive primitive for state management. They provide synchronous, fine-grained reactivity.
+Angular 8 uses RxJS as the primary reactive model. Build state with observables and keep UI bindings in templates through `async` pipe.
 
-## Core Signal APIs
+## Core stream primitives
 
-### signal() - Writable State
-
-```typescript
-import { signal } from '@angular/core';
-
-// Create writable signal
-const count = signal(0);
-
-// Read value
-console.log(count()); // 0
-
-// Set new value
-count.set(5);
-
-// Update based on current value
-count.update(c => c + 1);
-
-// With explicit type
-const user = signal<User | null>(null);
-user.set({ id: 1, name: 'Alice' });
-```
-
-### computed() - Derived State
+### BehaviorSubject for state
 
 ```typescript
-import { signal, computed } from '@angular/core';
+import { Injectable } from '@angular/core';
+import { BehaviorSubject } from 'rxjs';
 
-const firstName = signal('John');
-const lastName = signal('Doe');
+@Injectable({ providedIn: 'root' })
+export class CounterStore {
+  private readonly countSubject = new BehaviorSubject<number>(0);
+  readonly count$ = this.countSubject.asObservable();
 
-// Derived signal - automatically updates when dependencies change
-const fullName = computed(() => `${firstName()} ${lastName()}`);
+  increment(): void {
+    this.countSubject.next(this.countSubject.getValue() + 1);
+  }
 
-console.log(fullName()); // "John Doe"
-firstName.set('Jane');
-console.log(fullName()); // "Jane Doe"
-
-// Computed with complex logic
-const items = signal<Item[]>([]);
-const filter = signal('');
-
-const filteredItems = computed(() => {
-  const query = filter().toLowerCase();
-  return items().filter(item => 
-    item.name.toLowerCase().includes(query)
-  );
-});
-
-const totalPrice = computed(() => 
-  filteredItems().reduce((sum, item) => sum + item.price, 0)
-);
-```
-
-### linkedSignal() - Dependent State with Reset
-
-```typescript
-import { signal, linkedSignal } from '@angular/core';
-
-const options = signal(['A', 'B', 'C']);
-
-// Resets to first option when options change
-const selected = linkedSignal(() => options()[0]);
-
-console.log(selected()); // "A"
-selected.set('B');       // User selects B
-console.log(selected()); // "B"
-options.set(['X', 'Y']); // Options change
-console.log(selected()); // "X" - auto-reset to first
-
-// With previous value access
-const items = signal<Item[]>([]);
-
-const selectedItem = linkedSignal<Item[], Item | null>({
-  source: () => items(),
-  computation: (newItems, previous) => {
-    // Try to preserve selection if item still exists
-    const prevItem = previous?.value;
-    if (prevItem && newItems.some(i => i.id === prevItem.id)) {
-      return prevItem;
-    }
-    return newItems[0] ?? null;
-  },
-});
-```
-
-### effect() - Side Effects
-
-```typescript
-import { signal, effect, inject, DestroyRef } from '@angular/core';
-
-@Component({...})
-export class Search {
-  query = signal('');
-  
-  constructor() {
-    // Effect runs when query changes
-    effect(() => {
-      console.log('Search query:', this.query());
-    });
-    
-    // Effect with cleanup
-    effect((onCleanup) => {
-      const timer = setInterval(() => {
-        console.log('Current query:', this.query());
-      }, 1000);
-      
-      onCleanup(() => clearInterval(timer));
-    });
+  reset(): void {
+    this.countSubject.next(0);
   }
 }
 ```
 
-**Effect rules:**
-- Run in injection context (constructor or with `runInInjectionContext`)
-- Automatically cleaned up when component destroys
+Use `BehaviorSubject` when new subscribers must immediately receive the latest state snapshot.
 
-## Component State Pattern
+### Subject for events/actions
 
 ```typescript
+import { Subject } from 'rxjs';
+
+readonly refreshRequested$ = new Subject<void>();
+readonly saveClicked$ = new Subject<FormValue>();
+```
+
+Use `Subject` for fire-and-forget events (button clicks, manual refresh, retry).
+
+## Compose derived state with combineLatest
+
+```typescript
+import { combineLatest } from 'rxjs';
+import { map, shareReplay } from 'rxjs/operators';
+
+readonly vm$ = combineLatest([
+  this.todos$,
+  this.filter$,
+  this.loading$,
+  this.error$
+]).pipe(
+  map(([todos, filter, loading, error]) => ({
+    todos: filter === 'all' ? todos : todos.filter(t => filter === 'done' ? t.done : !t.done),
+    loading,
+    error
+  })),
+  shareReplay(1)
+);
+```
+
+Use a single `vm$` stream for template consumption to keep components simple.
+
+## Facade service pattern (recommended)
+
+```typescript
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { BehaviorSubject, Subject, combineLatest } from 'rxjs';
+import { finalize, map, shareReplay } from 'rxjs/operators';
+
+export interface Todo {
+  id: number;
+  text: string;
+  done: boolean;
+}
+
+@Injectable({ providedIn: 'root' })
+export class TodosFacade {
+  private readonly todosSubject = new BehaviorSubject<Todo[]>([]);
+  private readonly filterSubject = new BehaviorSubject<'all' | 'active' | 'done'>('all');
+  private readonly loadingSubject = new BehaviorSubject<boolean>(false);
+  private readonly errorSubject = new BehaviorSubject<string | null>(null);
+  private readonly refreshSubject = new Subject<void>();
+
+  readonly todos$ = this.todosSubject.asObservable();
+  readonly filter$ = this.filterSubject.asObservable();
+  readonly loading$ = this.loadingSubject.asObservable();
+  readonly error$ = this.errorSubject.asObservable();
+  readonly refresh$ = this.refreshSubject.asObservable();
+
+  readonly filteredTodos$ = combineLatest([this.todos$, this.filter$]).pipe(
+    map(([todos, filter]) => {
+      if (filter === 'active') {
+        return todos.filter(t => !t.done);
+      }
+      if (filter === 'done') {
+        return todos.filter(t => t.done);
+      }
+      return todos;
+    }),
+    shareReplay(1)
+  );
+
+  readonly remainingCount$ = this.todos$.pipe(
+    map(todos => todos.filter(t => !t.done).length),
+    shareReplay(1)
+  );
+
+  constructor(private http: HttpClient) {}
+
+  loadTodos(): void {
+    this.loadingSubject.next(true);
+    this.errorSubject.next(null);
+
+    this.http.get<Todo[]>('/api/todos').pipe(
+      finalize(() => this.loadingSubject.next(false))
+    ).subscribe(
+      todos => this.todosSubject.next(todos),
+      () => this.errorSubject.next('Failed to load todos.')
+    );
+  }
+
+  refresh(): void {
+    this.refreshSubject.next();
+    this.loadTodos();
+  }
+
+  setFilter(filter: 'all' | 'active' | 'done'): void {
+    this.filterSubject.next(filter);
+  }
+
+  toggleTodo(id: number): void {
+    const nextTodos = this.todosSubject.getValue().map(todo =>
+      todo.id === id ? { ...todo, done: !todo.done } : todo
+    );
+    this.todosSubject.next(nextTodos);
+  }
+}
+```
+
+Keep mutation logic inside the facade; expose read-only streams to components.
+
+## Component consumption with async pipe
+
+```typescript
+import { Component } from '@angular/core';
+import { combineLatest } from 'rxjs';
+import { map } from 'rxjs/operators';
+import { TodosFacade } from './todos.facade';
+
 @Component({
   selector: 'app-todo-list',
   template: `
-    <input [value]="newTodo()" (input)="newTodo.set($any($event.target).value)" />
-    <button (click)="addTodo()" [disabled]="!canAdd()">Add</button>
-    
-    <ul>
-      @for (todo of filteredTodos(); track todo.id) {
-        <li [class.done]="todo.done">
-          {{ todo.text }}
-          <button (click)="toggleTodo(todo.id)">Toggle</button>
+    <ng-container *ngIf="vm$ | async as vm">
+      <button (click)="reload()" [disabled]="vm.loading">Reload</button>
+
+      <p *ngIf="vm.error">{{ vm.error }}</p>
+
+      <ul>
+        <li *ngFor="let todo of vm.todos">
+          <label>
+            <input type="checkbox" [checked]="todo.done" (change)="toggle(todo.id)">
+            {{ todo.text }}
+          </label>
         </li>
-      }
-    </ul>
-    
-    <p>{{ remaining() }} remaining</p>
-  `,
+      </ul>
+
+      <small>{{ vm.remaining }} remaining</small>
+    </ng-container>
+  `
 })
-export class TodoList {
-  // State
-  todos = signal<Todo[]>([]);
-  newTodo = signal('');
-  filter = signal<'all' | 'active' | 'done'>('all');
-  
-  // Derived state
-  canAdd = computed(() => this.newTodo().trim().length > 0);
-  
-  filteredTodos = computed(() => {
-    const todos = this.todos();
-    switch (this.filter()) {
-      case 'active': return todos.filter(t => !t.done);
-      case 'done': return todos.filter(t => t.done);
-      default: return todos;
-    }
+export class TodoListComponent {
+  readonly vm$ = combineLatest([
+    this.todosFacade.filteredTodos$,
+    this.todosFacade.remainingCount$,
+    this.todosFacade.loading$,
+    this.todosFacade.error$
+  ]).pipe(
+    map(([todos, remaining, loading, error]) => ({ todos, remaining, loading, error }))
+  );
+
+  constructor(private todosFacade: TodosFacade) {
+    this.todosFacade.loadTodos();
+  }
+
+  reload(): void {
+    this.todosFacade.refresh();
+  }
+
+  toggle(id: number): void {
+    this.todosFacade.toggleTodo(id);
+  }
+}
+```
+
+Prefer `async` pipe over manual subscriptions for rendering.
+
+## Subscription lifecycle for imperative flows
+
+Use `takeUntil` when subscription side effects are required in a component:
+
+```typescript
+private readonly destroy$ = new Subject<void>();
+
+ngOnInit(): void {
+  this.route.params.pipe(
+    takeUntil(this.destroy$)
+  ).subscribe(params => {
+    this.todosFacade.setFilter(params.filter || 'all');
   });
-  
-  remaining = computed(() => 
-    this.todos().filter(t => !t.done).length
-  );
-  
-  // Actions
-  addTodo() {
-    const text = this.newTodo().trim();
-    if (text) {
-      this.todos.update(todos => [
-        ...todos,
-        { id: crypto.randomUUID(), text, done: false }
-      ]);
-      this.newTodo.set('');
-    }
-  }
-  
-  toggleTodo(id: string) {
-    this.todos.update(todos =>
-      todos.map(t => t.id === id ? { ...t, done: !t.done } : t)
-    );
-  }
+}
+
+ngOnDestroy(): void {
+  this.destroy$.next();
+  this.destroy$.complete();
 }
 ```
 
-## RxJS Interop
+## Angular 8 RxJS checklist
 
-### toSignal() - Observable to Signal
-
-```typescript
-import { toSignal } from '@angular/core/rxjs-interop';
-import { interval } from 'rxjs';
-
-@Component({...})
-export class Timer {
-  private http = inject(HttpClient);
-  
-  // From observable - requires initial value or allowUndefined
-  counter = toSignal(interval(1000), { initialValue: 0 });
-  
-  // From HTTP - undefined until loaded
-  users = toSignal(this.http.get<User[]>('/api/users'));
-  
-  // With requireSync for synchronous observables (BehaviorSubject)
-  private user$ = new BehaviorSubject<User | null>(null);
-  currentUser = toSignal(this.user$, { requireSync: true });
-}
-```
-
-### toObservable() - Signal to Observable
-
-```typescript
-import { toObservable } from '@angular/core/rxjs-interop';
-import { switchMap, debounceTime } from 'rxjs';
-
-@Component({...})
-export class Search {
-  query = signal('');
-  
-  private http = inject(HttpClient);
-  
-  // Convert signal to observable for RxJS operators
-  results = toSignal(
-    toObservable(this.query).pipe(
-      debounceTime(300),
-      switchMap(q => this.http.get<Result[]>(`/api/search?q=${q}`))
-    ),
-    { initialValue: [] }
-  );
-}
-```
-
-## Signal Equality
-
-```typescript
-// Custom equality function
-const user = signal<User>(
-  { id: 1, name: 'Alice' },
-  { equal: (a, b) => a.id === b.id }
-);
-
-// Only triggers updates when ID changes
-user.set({ id: 1, name: 'Alice Updated' }); // No update
-user.set({ id: 2, name: 'Bob' }); // Triggers update
-```
-
-## Untracked Reads
-
-```typescript
-import { untracked } from '@angular/core';
-
-const a = signal(1);
-const b = signal(2);
-
-// Only depends on 'a', not 'b'
-const result = computed(() => {
-  const aVal = a();
-  const bVal = untracked(() => b());
-  return aVal + bVal;
-});
-```
-
-## Service State Pattern
-
-```typescript
-@Injectable({ providedIn: 'root' })
-export class Auth {
-  // Private writable state
-  private _user = signal<User | null>(null);
-  private _loading = signal(false);
-  
-  // Public read-only signals
-  readonly user = this._user.asReadonly();
-  readonly loading = this._loading.asReadonly();
-  readonly isAuthenticated = computed(() => this._user() !== null);
-  
-  private http = inject(HttpClient);
-  
-  async login(credentials: Credentials): Promise<void> {
-    this._loading.set(true);
-    try {
-      const user = await firstValueFrom(
-        this.http.post<User>('/api/login', credentials)
-      );
-      this._user.set(user);
-    } finally {
-      this._loading.set(false);
-    }
-  }
-  
-  logout(): void {
-    this._user.set(null);
-  }
-}
-```
-
-For advanced patterns including resource(), see [references/signal-patterns.md](references/signal-patterns.md).
+- Keep business logic in facade services.
+- Expose `Observable` properties, keep `Subject` and `BehaviorSubject` private.
+- Build a `vm$` stream with `combineLatest` for component templates.
+- Use `shareReplay(1)` for reused computed streams.
+- Render with `async` pipe whenever possible.
+- Guard manual subscriptions with `takeUntil` and `ngOnDestroy`.

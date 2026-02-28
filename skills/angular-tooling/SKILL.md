@@ -1,206 +1,172 @@
 ---
 name: angular-tooling
-description: Use Angular CLI and development tools effectively in Angular v20+ projects. Use for project setup, code generation, building, testing, and configuration. Triggers on creating new projects, generating components/services/modules, configuring builds, running tests, or optimizing production builds. Don't use for Nx workspace commands, custom Webpack configurations, or non-Angular CLI build systems like Vite standalone or esbuild direct usage.
+description: Use Angular CLI v8 tooling and project conventions for setup, code generation, testing, builds, linting, and release preparation in NgModule-based applications.
 ---
 
 # Angular Tooling
 
-Use Angular CLI and development tools for efficient Angular v20+ development.
+Use Angular CLI v8 commands and configuration patterns for day-to-day Angular 8 development.
 
 ## Project Setup
 
-### Create New Project
+### Create a New Angular 8 Project
 
 ```bash
-# Create new standalone project (default in v20+)
+# Create project (interactive prompts for routing and stylesheet format)
 ng new my-app
 
-# With specific options
-ng new my-app --style=scss --routing --ssr=false
+# Explicit options
+ng new my-app --routing --style=scss
 
-# Skip tests
+# Skip package install
+ng new my-app --skip-install
+
+# Skip spec files
 ng new my-app --skip-tests
-
-# Minimal setup
-ng new my-app --minimal --inline-style --inline-template
 ```
 
-### Project Structure
+### Typical Angular 8 Project Structure
 
 ```
 my-app/
+├── e2e/
+│   ├── src/
+│   │   ├── app.e2e-spec.ts
+│   │   └── app.po.ts
+│   └── protractor.conf.js
 ├── src/
 │   ├── app/
+│   │   ├── app-routing.module.ts
+│   │   ├── app.component.html
 │   │   ├── app.component.ts
-│   │   ├── app.config.ts
-│   │   └── app.routes.ts
+│   │   └── app.module.ts
+│   ├── assets/
+│   ├── environments/
+│   │   ├── environment.prod.ts
+│   │   └── environment.ts
 │   ├── index.html
 │   ├── main.ts
-│   └── styles.scss
-├── public/                  # Static assets
-├── angular.json             # CLI configuration
+│   ├── polyfills.ts
+│   ├── styles.scss
+│   └── test.ts
+├── angular.json
 ├── package.json
+├── tsconfig.app.json
 ├── tsconfig.json
-└── tsconfig.app.json
+└── tsconfig.spec.json
 ```
 
-## Code Generation
+## Code Generation with Angular CLI v8
 
-### Components
+### Feature Module and Component
 
 ```bash
-# Generate component
-ng generate component features/user-profile
-ng g c features/user-profile  # Short form
+# Generate a feature module with routing
+ng g module features/users --routing
 
-# With options
-ng g c shared/button --inline-template --inline-style
-ng g c features/dashboard --skip-tests
-ng g c features/settings --change-detection=OnPush
-
-# Flat (no folder)
-ng g c shared/icon --flat
-
-# Dry run (preview)
-ng g c features/checkout --dry-run
+# Generate components in that module
+ng g component features/users/user-list
+ng g component features/users/user-detail
 ```
 
-### Services
+### Core Building Blocks
 
 ```bash
-# Generate service (providedIn: 'root' by default)
-ng g service services/auth
-ng g s services/user
+# Service
+ng g service core/api
 
-# Skip tests
-ng g s services/api --skip-tests
-```
-
-### Other Schematics
-
-```bash
 # Directive
-ng g directive directives/highlight
-ng g d directives/tooltip
+ng g directive shared/highlight
 
 # Pipe
-ng g pipe pipes/truncate
-ng g p pipes/date-format
+ng g pipe shared/date-label
 
-# Guard (functional by default)
-ng g guard guards/auth
+# Guard (class-based)
+ng g guard auth/auth
 
-# Interceptor (functional by default)
-ng g interceptor interceptors/auth
+# HTTP interceptor (class-based)
+ng g interceptor core/auth
 
-# Interface
+# Interface, enum, class
 ng g interface models/user
-
-# Enum
 ng g enum models/status
-
-# Class
-ng g class models/product
+ng g class models/paged-response
 ```
 
-### Generate with Path Alias
+### Useful Generation Flags
 
 ```bash
-# Components in feature folders
-ng g c @features/products/product-list
-ng g c @shared/ui/button
+# Skip test files for generated artifact
+ng g component shared/spinner --skip-tests
+
+# Generate component without folder nesting
+ng g component shared/icon --flat
+
+# Preview changes without writing files
+ng g service billing/invoice --dry-run
 ```
 
 ## Development Server
 
 ```bash
-# Start dev server
 ng serve
-ng s  # Short form
-
-# With options
+ng serve --open
 ng serve --port 4201
-ng serve --open  # Open browser
-ng serve --host 0.0.0.0  # Expose to network
-
-# Production mode locally
-ng serve --configuration=production
-
-# With SSL
-ng serve --ssl --ssl-key ./ssl/key.pem --ssl-cert ./ssl/cert.pem
+ng serve --host 0.0.0.0
+ng serve --aot
 ```
 
-## Building
-
-### Development Build
+## Build Commands
 
 ```bash
+# Development build
 ng build
+
+# Production build (Angular 8 convention)
+ng build --prod
+
+# Production build with additional output insight
+ng build --prod --source-map=false
+ng build --prod --stats-json
 ```
 
-### Production Build
-
-```bash
-ng build --configuration=production
-ng build -c production  # Short form
-
-# With specific options
-ng build -c production --source-map=false
-ng build -c production --named-chunks
-```
-
-### Build Output
+Expected output location:
 
 ```
 dist/my-app/
-├── browser/
-│   ├── index.html
-│   ├── main-[hash].js
-│   ├── polyfills-[hash].js
-│   └── styles-[hash].css
-└── server/              # If SSR enabled
-    └── main.js
+├── index.html
+├── main.[hash].js
+├── polyfills.[hash].js
+├── runtime.[hash].js
+└── styles.[hash].css
 ```
 
-## Testing
+## Testing and Quality
 
-### Unit Tests
+### Unit Tests (Karma + Jasmine)
 
 ```bash
-# Run tests
 ng test
-ng t  # Short form
-
-# Single run (CI)
 ng test --watch=false --browsers=ChromeHeadless
-
-# With coverage
 ng test --code-coverage
-
-# Specific file
-ng test --include=**/user.service.spec.ts
 ```
 
-### E2E Tests
+### End-to-End Tests (Protractor in CLI v8 projects)
 
 ```bash
-# Run e2e (if configured)
 ng e2e
 ```
 
-## Linting
+### Linting (TSLint/Codelyzer in Angular 8)
 
 ```bash
-# Run linter
 ng lint
-
-# Fix auto-fixable issues
 ng lint --fix
 ```
 
-## Configuration
+## `angular.json` Targets for Angular 8
 
-### angular.json Key Sections
+Use builders commonly found in CLI v8 workspaces:
 
 ```json
 {
@@ -208,34 +174,53 @@ ng lint --fix
     "my-app": {
       "architect": {
         "build": {
-          "builder": "@angular-devkit/build-angular:application",
+          "builder": "@angular-devkit/build-angular:browser",
           "options": {
             "outputPath": "dist/my-app",
             "index": "src/index.html",
-            "browser": "src/main.ts",
-            "polyfills": ["zone.js"],
+            "main": "src/main.ts",
+            "polyfills": "src/polyfills.ts",
             "tsConfig": "tsconfig.app.json",
-            "assets": ["{ \"glob\": \"**/*\", \"input\": \"public\" }"],
-            "styles": ["src/styles.scss"],
+            "assets": [
+              "src/favicon.ico",
+              "src/assets"
+            ],
+            "styles": [
+              "src/styles.scss"
+            ],
             "scripts": []
           },
           "configurations": {
             "production": {
-              "budgets": [
+              "fileReplacements": [
                 {
-                  "type": "initial",
-                  "maximumWarning": "500kB",
-                  "maximumError": "1MB"
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.prod.ts"
                 }
               ],
-              "outputHashing": "all"
-            },
-            "development": {
-              "optimization": false,
-              "extractLicenses": false,
-              "sourceMap": true
+              "optimization": true,
+              "outputHashing": "all",
+              "sourceMap": false,
+              "extractCss": true,
+              "namedChunks": false,
+              "aot": true,
+              "extractLicenses": true,
+              "vendorChunk": false,
+              "buildOptimizer": true
             }
           }
+        },
+        "serve": {
+          "builder": "@angular-devkit/build-angular:dev-server"
+        },
+        "test": {
+          "builder": "@angular-devkit/build-angular:karma"
+        },
+        "lint": {
+          "builder": "@angular-devkit/build-angular:tslint"
+        },
+        "e2e": {
+          "builder": "@angular-devkit/build-angular:protractor"
         }
       }
     }
@@ -243,110 +228,52 @@ ng lint --fix
 }
 ```
 
-### Environment Configuration
+## Environment Configuration
 
 ```typescript
 // src/environments/environment.ts
 export const environment = {
   production: false,
-  apiUrl: 'http://localhost:3000/api',
+  apiBaseUrl: 'http://localhost:3000/api'
 };
 
 // src/environments/environment.prod.ts
 export const environment = {
   production: true,
-  apiUrl: 'https://api.example.com',
+  apiBaseUrl: 'https://api.example.com'
 };
 ```
 
-Configure in angular.json:
-
-```json
-{
-  "configurations": {
-    "production": {
-      "fileReplacements": [
-        {
-          "replace": "src/environments/environment.ts",
-          "with": "src/environments/environment.prod.ts"
-        }
-      ]
-    }
-  }
-}
-```
-
-## Adding Libraries
-
-### Angular Libraries
+## Common `ng add` Workflows Compatible with Angular 8
 
 ```bash
-# Add Angular Material
 ng add @angular/material
-
-# Add Angular PWA
 ng add @angular/pwa
-
-# Add Angular SSR
-ng add @angular/ssr
-
-# Add Angular Localize
 ng add @angular/localize
-```
-
-### Third-Party Libraries
-
-```bash
-# Install and configure
-npm install @ngrx/signals
-
-# Some libraries have schematics
 ng add @ngrx/store
 ```
 
-## Update Angular
+## Updating Dependencies
 
 ```bash
-# Check for updates
+# Inspect available updates
 ng update
 
-# Update Angular core and CLI
-ng update @angular/core @angular/cli
+# Update Angular packages
+ng update @angular/cli @angular/core
 
-# Update all packages
-ng update --all
-
-# Force update (skip peer dependency checks)
-ng update @angular/core @angular/cli --force
+# Update with explicit migration execution
+ng update @angular/cli @angular/core --force
 ```
 
-## Performance Analysis
+## Build Analysis
 
 ```bash
-# Build with stats
-ng build -c production --stats-json
+# Emit webpack stats file
+ng build --prod --stats-json
 
-# Analyze bundle (install esbuild-visualizer)
-npx esbuild-visualizer --metadata dist/my-app/browser/stats.json --open
+# Analyze bundle composition
+npx webpack-bundle-analyzer dist/my-app/stats.json
 ```
 
-## Caching
-
-```bash
-# Enable persistent build cache (default in v20+)
-# Configured in angular.json:
-{
-  "cli": {
-    "cache": {
-      "enabled": true,
-      "path": ".angular/cache",
-      "environment": "all"
-    }
-  }
-}
-
-# Clear cache
-rm -rf .angular/cache
-```
-
-For advanced configuration, see [references/tooling-patterns.md](references/tooling-patterns.md).
+For broader patterns and team-level conventions, see [references/tooling-patterns.md](references/tooling-patterns.md).

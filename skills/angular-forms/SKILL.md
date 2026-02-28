@@ -1,434 +1,310 @@
 ---
 name: angular-forms
-description: Build signal-based forms in Angular v21+ using the new Signal Forms API. Use for form creation with automatic two-way binding, schema-based validation, field state management, and dynamic forms. Triggers on form implementation, adding validation, creating multi-step forms, or building forms with conditional fields. Signal Forms are experimental but recommended for new Angular projects. Don't use for template-driven forms without signals or third-party form libraries like Formly or ngx-formly.
+description: Build Angular 8 Reactive Forms with FormGroup, FormControl, FormArray, Validators, custom validators, async validators, and dynamic form patterns.
 ---
 
-# Angular Signal Forms
+# Angular 8 Reactive Forms
 
-Build type-safe, reactive forms using Angular's Signal Forms API. Signal Forms provide automatic two-way binding, schema-based validation, and reactive field state.
+Use this skill for production-ready form handling in Angular 8.
 
-**Note:** Signal Forms are experimental in Angular v21. For production apps requiring stability, see [references/form-patterns.md](references/form-patterns.md) for Reactive Forms patterns.
+## Angular 8 Compatibility Checklist
 
-## Basic Setup
+- Import `ReactiveFormsModule` in an `NgModule`.
+- Build forms with `FormGroup`, `FormControl`, `FormArray`, and `FormBuilder`.
+- Use `Validators` plus custom validator functions.
+- Keep validation logic in TypeScript and templates focused on state display.
+- Avoid experimental APIs and keep patterns class-based.
+
+## 1) Module Setup
 
 ```typescript
-import { Component, signal } from '@angular/core';
-import { form, FormField, required, email } from '@angular/forms/signals';
+import { BrowserModule } from '@angular/platform-browser';
+import { NgModule } from '@angular/core';
+import { ReactiveFormsModule } from '@angular/forms';
 
-interface LoginData {
-  email: string;
-  password: string;
-}
+import { AppComponent } from './app.component';
+import { LoginComponent } from './login.component';
+
+@NgModule({
+  declarations: [AppComponent, LoginComponent],
+  imports: [BrowserModule, ReactiveFormsModule],
+  bootstrap: [AppComponent]
+})
+export class AppModule {}
+```
+
+## 2) Basic Reactive Form (`FormGroup` + `FormControl`)
+
+```typescript
+import { Component, OnInit } from '@angular/core';
+import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 
 @Component({
   selector: 'app-login',
-  imports: [FormField],
-  template: `
-    <form (submit)="onSubmit($event)">
-      <label>
-        Email
-        <input type="email" [formField]="loginForm.email" />
-      </label>
-      @if (loginForm.email().touched() && loginForm.email().invalid()) {
-        <p class="error">{{ loginForm.email().errors()[0].message }}</p>
-      }
-      
-      <label>
-        Password
-        <input type="password" [formField]="loginForm.password" />
-      </label>
-      @if (loginForm.password().touched() && loginForm.password().invalid()) {
-        <p class="error">{{ loginForm.password().errors()[0].message }}</p>
-      }
-      
-      <button type="submit" [disabled]="loginForm().invalid()">Login</button>
-    </form>
-  `,
+  templateUrl: './login.component.html'
 })
-export class Login {
-  // Form model - a writable signal
-  loginModel = signal<LoginData>({
-    email: '',
-    password: '',
-  });
-  
-  // Create form with validation schema
-  loginForm = form(this.loginModel, (schemaPath) => {
-    required(schemaPath.email, { message: 'Email is required' });
-    email(schemaPath.email, { message: 'Enter a valid email address' });
-    required(schemaPath.password, { message: 'Password is required' });
-  });
-  
-  onSubmit(event: Event) {
-    event.preventDefault();
-    if (this.loginForm().valid()) {
-      const credentials = this.loginModel();
-      console.log('Submitting:', credentials);
+export class LoginComponent implements OnInit {
+  loginGroup: FormGroup;
+
+  constructor(private fb: FormBuilder) {}
+
+  ngOnInit(): void {
+    this.loginGroup = this.fb.group({
+      email: ['', [Validators.required, Validators.email]],
+      password: ['', [Validators.required, Validators.minLength(8)]],
+      rememberMe: [false]
+    });
+  }
+
+  submit(): void {
+    if (this.loginGroup.invalid) {
+      this.loginGroup.markAllAsTouched();
+      return;
     }
+
+    const credentials = this.loginGroup.value;
+    console.log('Submit login', credentials);
   }
 }
 ```
 
-## Form Models
+```html
+<form [formGroup]="loginGroup" (ngSubmit)="submit()">
+  <label>Email</label>
+  <input type="email" formControlName="email" />
+  <div class="error" *ngIf="loginGroup.get('email').touched && loginGroup.get('email').invalid">
+    Enter a valid email address.
+  </div>
 
-Form models are writable signals that serve as the single source of truth:
+  <label>Password</label>
+  <input type="password" formControlName="password" />
+  <div class="error" *ngIf="loginGroup.get('password').touched && loginGroup.get('password').invalid">
+    Password must be at least 8 characters.
+  </div>
+
+  <label>
+    <input type="checkbox" formControlName="rememberMe" />
+    Remember me
+  </label>
+
+  <button type="submit" [disabled]="loginGroup.pending">Sign in</button>
+</form>
+```
+
+## 3) Custom Synchronous Validators
 
 ```typescript
-// Define interface for type safety
-interface UserProfile {
-  name: string;
-  email: string;
-  age: number | null;
-  preferences: {
-    newsletter: boolean;
-    theme: 'light' | 'dark';
+import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+
+export function strongPasswordValidator(): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const value = control.value || '';
+    const hasUpper = /[A-Z]/.test(value);
+    const hasNumber = /[0-9]/.test(value);
+
+    return hasUpper && hasNumber ? null : { strongPassword: true };
   };
 }
-
-// Create model signal with initial values
-const userModel = signal<UserProfile>({
-  name: '',
-  email: '',
-  age: null,
-  preferences: {
-    newsletter: false,
-    theme: 'light',
-  },
-});
-
-// Create form from model
-const userForm = form(userModel);
-
-// Access nested fields via dot notation
-userForm.name                    // FieldTree<string>
-userForm.preferences.theme       // FieldTree<'light' | 'dark'>
 ```
 
-### Reading Values
+Apply it:
 
 ```typescript
-// Read entire model
-const data = this.userModel();
-
-// Read field value via field state
-const name = this.userForm.name().value();
-const theme = this.userForm.preferences.theme().value();
-```
-
-### Updating Values
-
-```typescript
-// Replace entire model
-this.userModel.set({
-  name: 'Alice',
-  email: 'alice@example.com',
-  age: 30,
-  preferences: { newsletter: true, theme: 'dark' },
-});
-
-// Update single field
-this.userForm.name().value.set('Bob');
-this.userForm.age().value.update(age => (age ?? 0) + 1);
-```
-
-## Field State
-
-Each field provides reactive signals for validation, interaction, and availability:
-
-```typescript
-const emailField = this.form.email();
-
-// Validation state
-emailField.valid()      // true if passes all validation
-emailField.invalid()    // true if has validation errors
-emailField.errors()     // array of error objects
-emailField.pending()    // true if async validation in progress
-
-// Interaction state
-emailField.touched()    // true after focus + blur
-emailField.dirty()      // true after user modification
-
-// Availability state
-emailField.disabled()   // true if field is disabled
-emailField.hidden()     // true if field should be hidden
-emailField.readonly()   // true if field is readonly
-
-// Value
-emailField.value()      // current field value (signal)
-```
-
-### Form-Level State
-
-The form itself is also a field with aggregated state:
-
-```typescript
-// Form is valid when all interactive fields are valid
-this.form().valid()
-
-// Form is touched when any field is touched
-this.form().touched()
-
-// Form is dirty when any field is modified
-this.form().dirty()
-```
-
-## Validation
-
-### Built-in Validators
-
-```typescript
-import { 
-  form, required, email, min, max, 
-  minLength, maxLength, pattern 
-} from '@angular/forms/signals';
-
-const userForm = form(this.userModel, (schemaPath) => {
-  // Required field
-  required(schemaPath.name, { message: 'Name is required' });
-  
-  // Email format
-  email(schemaPath.email, { message: 'Invalid email' });
-  
-  // Numeric range
-  min(schemaPath.age, 18, { message: 'Must be 18+' });
-  max(schemaPath.age, 120, { message: 'Invalid age' });
-  
-  // String/array length
-  minLength(schemaPath.password, 8, { message: 'Min 8 characters' });
-  maxLength(schemaPath.bio, 500, { message: 'Max 500 characters' });
-  
-  // Regex pattern
-  pattern(schemaPath.phone, /^\d{3}-\d{3}-\d{4}$/, {
-    message: 'Format: 555-123-4567',
-  });
+this.accountGroup = this.fb.group({
+  password: ['', [Validators.required, strongPasswordValidator()]]
 });
 ```
 
-### Conditional Validation
+## 4) Cross-Field Validation at Group Level
 
 ```typescript
-const orderForm = form(this.orderModel, (schemaPath) => {
-  required(schemaPath.promoCode, {
-    message: 'Promo code required for discounts',
-    when: ({ valueOf }) => valueOf(schemaPath.applyDiscount),
-  });
-});
-```
+import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 
-### Custom Validators
+export function matchFieldsValidator(sourceKey: string, targetKey: string): ValidatorFn {
+  return (group: AbstractControl): ValidationErrors | null => {
+    const sourceCtrl = group.get(sourceKey);
+    const targetCtrl = group.get(targetKey);
 
-```typescript
-import { validate } from '@angular/forms/signals';
-
-const signupForm = form(this.signupModel, (schemaPath) => {
-  // Custom validation logic
-  validate(schemaPath.username, ({ value }) => {
-    if (value().includes(' ')) {
-      return { kind: 'noSpaces', message: 'Username cannot contain spaces' };
-    }
-    return null;
-  });
-});
-```
-
-### Cross-Field Validation
-
-```typescript
-const passwordForm = form(this.passwordModel, (schemaPath) => {
-  required(schemaPath.password);
-  required(schemaPath.confirmPassword);
-  
-  // Compare fields
-  validate(schemaPath.confirmPassword, ({ value, valueOf }) => {
-    if (value() !== valueOf(schemaPath.password)) {
-      return { kind: 'mismatch', message: 'Passwords do not match' };
-    }
-    return null;
-  });
-});
-```
-
-### Async Validation
-
-```typescript
-import { validateHttp } from '@angular/forms/signals';
-
-const signupForm = form(this.signupModel, (schemaPath) => {
-  validateHttp(schemaPath.username, {
-    request: ({ value }) => `/api/check-username?u=${value()}`,
-    onSuccess: (response: { taken: boolean }) => {
-      if (response.taken) {
-        return { kind: 'taken', message: 'Username already taken' };
-      }
+    if (!sourceCtrl || !targetCtrl) {
       return null;
-    },
-    onError: () => ({
-      kind: 'networkError',
-      message: 'Could not verify username',
-    }),
-  });
-});
-```
+    }
 
-## Conditional Fields
-
-### Hidden Fields
-
-```typescript
-import { hidden } from '@angular/forms/signals';
-
-const profileForm = form(this.profileModel, (schemaPath) => {
-  hidden(schemaPath.publicUrl, ({ valueOf }) => !valueOf(schemaPath.isPublic));
-});
-```
-
-```html
-@if (!profileForm.publicUrl().hidden()) {
-  <input [formField]="profileForm.publicUrl" />
+    return sourceCtrl.value === targetCtrl.value ? null : { fieldMismatch: true };
+  };
 }
 ```
 
-### Disabled Fields
+```typescript
+this.passwordGroup = this.fb.group(
+  {
+    password: ['', Validators.required],
+    confirmPassword: ['', Validators.required]
+  },
+  { validators: matchFieldsValidator('password', 'confirmPassword') }
+);
+```
+
+```html
+<div class="error" *ngIf="passwordGroup.touched && passwordGroup.errors?.fieldMismatch">
+  Password fields must match.
+</div>
+```
+
+## 5) Async Validators
 
 ```typescript
-import { disabled } from '@angular/forms/signals';
+import { AbstractControl, AsyncValidatorFn, ValidationErrors } from '@angular/forms';
+import { Observable, of } from 'rxjs';
+import { catchError, first, map, switchMap } from 'rxjs/operators';
 
-const orderForm = form(this.orderModel, (schemaPath) => {
-  disabled(schemaPath.couponCode, ({ valueOf }) => valueOf(schemaPath.total) < 50);
+export function usernameAvailableValidator(userService: UserService): AsyncValidatorFn {
+  return (control: AbstractControl): Observable<ValidationErrors | null> => {
+    if (!control.value) {
+      return of(null);
+    }
+
+    return of(control.value).pipe(
+      switchMap((username: string) => userService.isUsernameAvailable(username)),
+      map((isAvailable: boolean) => (isAvailable ? null : { usernameTaken: true })),
+      catchError(() => of(null)),
+      first()
+    );
+  };
+}
+```
+
+```typescript
+this.signupGroup = this.fb.group({
+  username: [
+    '',
+    [Validators.required],
+    [usernameAvailableValidator(this.userService)]
+  ]
 });
 ```
 
-### Readonly Fields
+## 6) Dynamic Rows with `FormArray`
 
 ```typescript
-import { readonly } from '@angular/forms/signals';
-
-const accountForm = form(this.accountModel, (schemaPath) => {
-  readonly(schemaPath.username); // Always readonly
-});
-```
-
-## Form Submission
-
-```typescript
-import { submit } from '@angular/forms/signals';
+import { Component, OnInit } from '@angular/core';
+import { FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
 
 @Component({
-  template: `
-    <form (submit)="onSubmit($event)">
-      <input [formField]="form.email" />
-      <input [formField]="form.password" />
-      <button type="submit" [disabled]="form().invalid()">Submit</button>
-    </form>
-  `,
+  selector: 'app-order-items',
+  templateUrl: './order-items.component.html'
 })
-export class Login {
-  model = signal({ email: '', password: '' });
-  form = form(this.model, (schemaPath) => {
-    required(schemaPath.email);
-    required(schemaPath.password);
-  });
-  
-  onSubmit(event: Event) {
-    event.preventDefault();
-    
-    // submit() marks all fields touched and runs callback if valid
-    submit(this.form, async () => {
-      await this.authService.login(this.model());
+export class OrderItemsComponent implements OnInit {
+  orderGroup: FormGroup;
+
+  constructor(private fb: FormBuilder) {}
+
+  ngOnInit(): void {
+    this.orderGroup = this.fb.group({
+      customerName: ['', Validators.required],
+      items: this.fb.array([this.createItemGroup()])
     });
   }
+
+  get items(): FormArray {
+    return this.orderGroup.get('items') as FormArray;
+  }
+
+  createItemGroup(): FormGroup {
+    return this.fb.group({
+      product: ['', Validators.required],
+      quantity: [1, [Validators.required, Validators.min(1)]]
+    });
+  }
+
+  addItem(): void {
+    this.items.push(this.createItemGroup());
+  }
+
+  removeItem(index: number): void {
+    this.items.removeAt(index);
+  }
+
+  submit(): void {
+    if (this.orderGroup.invalid) {
+      this.orderGroup.markAllAsTouched();
+      return;
+    }
+
+    console.log('Order payload', this.orderGroup.value);
+  }
 }
 ```
 
-## Arrays and Dynamic Fields
+```html
+<form [formGroup]="orderGroup" (ngSubmit)="submit()">
+  <input formControlName="customerName" placeholder="Customer name" />
+
+  <div formArrayName="items">
+    <div *ngFor="let itemCtrl of items.controls; let i = index" [formGroupName]="i">
+      <input formControlName="product" placeholder="Product" />
+      <input formControlName="quantity" type="number" />
+      <button type="button" (click)="removeItem(i)">Remove</button>
+    </div>
+  </div>
+
+  <button type="button" (click)="addItem()">Add item</button>
+  <button type="submit">Submit order</button>
+</form>
+```
+
+## 7) Dynamic Form Creation from Metadata
 
 ```typescript
-interface Order {
-  items: Array<{ product: string; quantity: number }>;
+import { FormControl, FormGroup, ValidatorFn, Validators } from '@angular/forms';
+
+interface FieldConfig {
+  key: string;
+  required?: boolean;
+  minLength?: number;
 }
 
-@Component({
-  template: `
-    @for (item of orderForm.items; track $index; let i = $index) {
-      <div>
-        <input [formField]="item.product" placeholder="Product" />
-        <input [formField]="item.quantity" type="number" />
-        <button type="button" (click)="removeItem(i)">Remove</button>
-      </div>
+buildGroup(config: FieldConfig[]): FormGroup {
+  const controls: { [key: string]: FormControl } = {};
+
+  config.forEach(field => {
+    const validators: ValidatorFn[] = [];
+
+    if (field.required) {
+      validators.push(Validators.required);
     }
-    <button type="button" (click)="addItem()">Add Item</button>
-  `,
-})
-export class Order {
-  orderModel = signal<Order>({
-    items: [{ product: '', quantity: 1 }],
+
+    if (field.minLength) {
+      validators.push(Validators.minLength(field.minLength));
+    }
+
+    controls[field.key] = new FormControl('', validators);
   });
-  
-  orderForm = form(this.orderModel, (schemaPath) => {
-    applyEach(schemaPath.items, (item) => {
-      required(item.product, { message: 'Product required' });
-      min(item.quantity, 1, { message: 'Min quantity is 1' });
+
+  return new FormGroup(controls);
+}
+```
+
+This is useful for admin-driven forms or questionnaire screens.
+
+## 8) Submission and Reset Pattern
+
+```typescript
+save(): void {
+  if (this.profileGroup.invalid) {
+    this.profileGroup.markAllAsTouched();
+    return;
+  }
+
+  this.api.saveProfile(this.profileGroup.value).subscribe(() => {
+    this.profileGroup.reset({
+      displayName: '',
+      newsletter: false
     });
   });
-  
-  addItem() {
-    this.orderModel.update(m => ({
-      ...m,
-      items: [...m.items, { product: '', quantity: 1 }],
-    }));
-  }
-  
-  removeItem(index: number) {
-    this.orderModel.update(m => ({
-      ...m,
-      items: m.items.filter((_, i) => i !== index),
-    }));
-  }
 }
 ```
 
-## Displaying Errors
-
-```html
-<input [formField]="form.email" />
-
-@if (form.email().touched() && form.email().invalid()) {
-  <ul class="errors">
-    @for (error of form.email().errors(); track error) {
-      <li>{{ error.message }}</li>
-    }
-  </ul>
-}
-
-@if (form.email().pending()) {
-  <span>Validating...</span>
-}
-```
-
-## Styling Based on State
-
-```html
-<input
-  [formField]="form.email"
-  [class.is-invalid]="form.email().touched() && form.email().invalid()"
-  [class.is-valid]="form.email().touched() && form.email().valid()"
-/>
-```
-
-## Reset Form
-
-```typescript
-async onSubmit() {
-  if (!this.form().valid()) return;
-  
-  await this.api.submit(this.model());
-  
-  // Clear interaction state
-  this.form().reset();
-  
-  // Clear values
-  this.model.set({ email: '', password: '' });
-}
-```
-
-For Reactive Forms patterns (production-stable), see [references/form-patterns.md](references/form-patterns.md).
+Prefer this flow in Angular 8 projects:
+1. Validate and touch controls.
+2. Send `FormGroup.value` to the API.
+3. Reset with explicit defaults.
