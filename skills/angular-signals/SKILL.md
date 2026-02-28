@@ -1,302 +1,190 @@
 ---
 name: angular-signals
-description: Implement signal-based reactive state management in Angular v20+. Use for creating reactive state with signal(), derived state with computed(), dependent state with linkedSignal(), and side effects with effect(). Triggers on state management questions, converting from BehaviorSubject/Observable patterns to signals, or implementing reactive data flows.
+description: Manage application state in Angular 13 using RxJS patterns (BehaviorSubject, Observable, async pipe, and derived streams). Use for service-based state stores, selector streams, and template binding without manual subscriptions.
 ---
 
-# Angular Signals
+# Angular 13 State Management (RxJS)
 
-Signals are Angular's reactive primitive for state management. They provide synchronous, fine-grained reactivity.
+Angular 13 apps should use RxJS-based state management patterns. `signal()`, `linkedSignal()`, and `resource()` are modern APIs and are not Angular 13 defaults.
 
-## Core Signal APIs
-
-### signal() - Writable State
+## Core Store Pattern with BehaviorSubject
 
 ```typescript
-import { signal } from '@angular/core';
+import { Injectable } from '@angular/core';
+import { BehaviorSubject, Observable } from 'rxjs';
+import { map, distinctUntilChanged } from 'rxjs/operators';
 
-// Create writable signal
-const count = signal(0);
+interface Todo {
+  id: string;
+  text: string;
+  done: boolean;
+}
 
-// Read value
-console.log(count()); // 0
+interface TodoState {
+  items: Todo[];
+  filter: 'all' | 'active' | 'done';
+  loading: boolean;
+}
 
-// Set new value
-count.set(5);
+@Injectable({ providedIn: 'root' })
+export class TodoStore {
+  private readonly stateSubject = new BehaviorSubject<TodoState>({
+    items: [],
+    filter: 'all',
+    loading: false,
+  });
 
-// Update based on current value
-count.update(c => c + 1);
+  readonly state$: Observable<TodoState> = this.stateSubject.asObservable();
 
-// With explicit type
-const user = signal<User | null>(null);
-user.set({ id: 1, name: 'Alice' });
-```
-
-### computed() - Derived State
-
-```typescript
-import { signal, computed } from '@angular/core';
-
-const firstName = signal('John');
-const lastName = signal('Doe');
-
-// Derived signal - automatically updates when dependencies change
-const fullName = computed(() => `${firstName()} ${lastName()}`);
-
-console.log(fullName()); // "John Doe"
-firstName.set('Jane');
-console.log(fullName()); // "Jane Doe"
-
-// Computed with complex logic
-const items = signal<Item[]>([]);
-const filter = signal('');
-
-const filteredItems = computed(() => {
-  const query = filter().toLowerCase();
-  return items().filter(item => 
-    item.name.toLowerCase().includes(query)
+  readonly items$ = this.state$.pipe(
+    map(state => state.items),
+    distinctUntilChanged()
   );
-});
 
-const totalPrice = computed(() => 
-  filteredItems().reduce((sum, item) => sum + item.price, 0)
-);
-```
+  readonly filter$ = this.state$.pipe(
+    map(state => state.filter),
+    distinctUntilChanged()
+  );
 
-### linkedSignal() - Dependent State with Reset
+  readonly visibleItems$ = this.state$.pipe(
+    map(state => {
+      if (state.filter === 'active') return state.items.filter(item => !item.done);
+      if (state.filter === 'done') return state.items.filter(item => item.done);
+      return state.items;
+    })
+  );
 
-```typescript
-import { signal, linkedSignal } from '@angular/core';
+  readonly remainingCount$ = this.items$.pipe(
+    map(items => items.filter(item => !item.done).length)
+  );
 
-const options = signal(['A', 'B', 'C']);
+  private patchState(partial: Partial<TodoState>): void {
+    this.stateSubject.next({ ...this.stateSubject.value, ...partial });
+  }
 
-// Resets to first option when options change
-const selected = linkedSignal(() => options()[0]);
+  setFilter(filter: 'all' | 'active' | 'done'): void {
+    this.patchState({ filter });
+  }
 
-console.log(selected()); // "A"
-selected.set('B');       // User selects B
-console.log(selected()); // "B"
-options.set(['X', 'Y']); // Options change
-console.log(selected()); // "X" - auto-reset to first
+  addTodo(text: string): void {
+    const trimmed = text.trim();
+    if (!trimmed) return;
 
-// With previous value access
-const items = signal<Item[]>([]);
+    const nextItem: Todo = {
+      id: Date.now().toString(),
+      text: trimmed,
+      done: false,
+    };
 
-const selectedItem = linkedSignal<Item[], Item | null>({
-  source: () => items(),
-  computation: (newItems, previous) => {
-    // Try to preserve selection if item still exists
-    const prevItem = previous?.value;
-    if (prevItem && newItems.some(i => i.id === prevItem.id)) {
-      return prevItem;
-    }
-    return newItems[0] ?? null;
-  },
-});
-```
+    this.patchState({ items: [...this.stateSubject.value.items, nextItem] });
+  }
 
-### effect() - Side Effects
-
-```typescript
-import { signal, effect, inject, DestroyRef } from '@angular/core';
-
-@Component({...})
-export class Search {
-  query = signal('');
-  
-  constructor() {
-    // Effect runs when query changes
-    effect(() => {
-      console.log('Search query:', this.query());
-    });
-    
-    // Effect with cleanup
-    effect((onCleanup) => {
-      const timer = setInterval(() => {
-        console.log('Current query:', this.query());
-      }, 1000);
-      
-      onCleanup(() => clearInterval(timer));
-    });
+  toggleTodo(id: string): void {
+    const items = this.stateSubject.value.items.map(item =>
+      item.id === id ? { ...item, done: !item.done } : item
+    );
+    this.patchState({ items });
   }
 }
 ```
 
-**Effect rules:**
-- Run in injection context (constructor or with `runInInjectionContext`)
-- Automatically cleaned up when component destroys
-
-## Component State Pattern
+## Component Consumption with async pipe
 
 ```typescript
+import { Component } from '@angular/core';
+import { Observable } from 'rxjs';
+
 @Component({
   selector: 'app-todo-list',
   template: `
-    <input [value]="newTodo()" (input)="newTodo.set($any($event.target).value)" />
-    <button (click)="addTodo()" [disabled]="!canAdd()">Add</button>
-    
+    <button type="button" (click)="setFilter('all')">All</button>
+    <button type="button" (click)="setFilter('active')">Active</button>
+    <button type="button" (click)="setFilter('done')">Done</button>
+
+    <p>Remaining: {{ remainingCount$ | async }}</p>
+
     <ul>
-      @for (todo of filteredTodos(); track todo.id) {
-        <li [class.done]="todo.done">
-          {{ todo.text }}
-          <button (click)="toggleTodo(todo.id)">Toggle</button>
-        </li>
-      }
+      <li *ngFor="let item of (visibleItems$ | async)">
+        <label>
+          <input
+            type="checkbox"
+            [checked]="item.done"
+            (change)="toggle(item.id)"
+          />
+          {{ item.text }}
+        </label>
+      </li>
     </ul>
-    
-    <p>{{ remaining() }} remaining</p>
   `,
 })
-export class TodoList {
-  // State
-  todos = signal<Todo[]>([]);
-  newTodo = signal('');
-  filter = signal<'all' | 'active' | 'done'>('all');
-  
-  // Derived state
-  canAdd = computed(() => this.newTodo().trim().length > 0);
-  
-  filteredTodos = computed(() => {
-    const todos = this.todos();
-    switch (this.filter()) {
-      case 'active': return todos.filter(t => !t.done);
-      case 'done': return todos.filter(t => t.done);
-      default: return todos;
-    }
-  });
-  
-  remaining = computed(() => 
-    this.todos().filter(t => !t.done).length
-  );
-  
-  // Actions
-  addTodo() {
-    const text = this.newTodo().trim();
-    if (text) {
-      this.todos.update(todos => [
-        ...todos,
-        { id: crypto.randomUUID(), text, done: false }
-      ]);
-      this.newTodo.set('');
-    }
+export class TodoListComponent {
+  visibleItems$: Observable<Todo[]>;
+  remainingCount$: Observable<number>;
+
+  constructor(private readonly todoStore: TodoStore) {
+    this.visibleItems$ = this.todoStore.visibleItems$;
+    this.remainingCount$ = this.todoStore.remainingCount$;
   }
-  
-  toggleTodo(id: string) {
-    this.todos.update(todos =>
-      todos.map(t => t.id === id ? { ...t, done: !t.done } : t)
-    );
+
+  setFilter(filter: 'all' | 'active' | 'done'): void {
+    this.todoStore.setFilter(filter);
+  }
+
+  toggle(id: string): void {
+    this.todoStore.toggleTodo(id);
   }
 }
 ```
 
-## RxJS Interop
+## Derived Streams and View Models
 
-### toSignal() - Observable to Signal
-
-```typescript
-import { toSignal } from '@angular/core/rxjs-interop';
-import { interval } from 'rxjs';
-
-@Component({...})
-export class Timer {
-  private http = inject(HttpClient);
-  
-  // From observable - requires initial value or allowUndefined
-  counter = toSignal(interval(1000), { initialValue: 0 });
-  
-  // From HTTP - undefined until loaded
-  users = toSignal(this.http.get<User[]>('/api/users'));
-  
-  // With requireSync for synchronous observables (BehaviorSubject)
-  private user$ = new BehaviorSubject<User | null>(null);
-  currentUser = toSignal(this.user$, { requireSync: true });
-}
-```
-
-### toObservable() - Signal to Observable
+Use derived Observables to keep templates simple and avoid imperative state reads.
 
 ```typescript
-import { toObservable } from '@angular/core/rxjs-interop';
-import { switchMap, debounceTime } from 'rxjs';
+import { combineLatest } from 'rxjs';
+import { map } from 'rxjs/operators';
 
-@Component({...})
-export class Search {
-  query = signal('');
-  
-  private http = inject(HttpClient);
-  
-  // Convert signal to observable for RxJS operators
-  results = toSignal(
-    toObservable(this.query).pipe(
-      debounceTime(300),
-      switchMap(q => this.http.get<Result[]>(`/api/search?q=${q}`))
-    ),
-    { initialValue: [] }
-  );
-}
-```
-
-## Signal Equality
-
-```typescript
-// Custom equality function
-const user = signal<User>(
-  { id: 1, name: 'Alice' },
-  { equal: (a, b) => a.id === b.id }
+readonly vm$ = combineLatest([this.visibleItems$, this.remainingCount$, this.filter$]).pipe(
+  map(([items, remaining, filter]) => ({
+    items,
+    remaining,
+    filter,
+    hasItems: items.length > 0,
+  }))
 );
-
-// Only triggers updates when ID changes
-user.set({ id: 1, name: 'Alice Updated' }); // No update
-user.set({ id: 2, name: 'Bob' }); // Triggers update
 ```
 
-## Untracked Reads
+Template usage:
 
-```typescript
-import { untracked } from '@angular/core';
-
-const a = signal(1);
-const b = signal(2);
-
-// Only depends on 'a', not 'b'
-const result = computed(() => {
-  const aVal = a();
-  const bVal = untracked(() => b());
-  return aVal + bVal;
-});
+```html
+<ng-container *ngIf="vm$ | async as vm">
+  <p>{{ vm.remaining }} remaining</p>
+  <p *ngIf="!vm.hasItems">No items</p>
+</ng-container>
 ```
 
-## Service State Pattern
+## Side Effects and API Flows
+
+For async state updates, keep side effects in services and expose Observable state.
 
 ```typescript
-@Injectable({ providedIn: 'root' })
-export class Auth {
-  // Private writable state
-  private _user = signal<User | null>(null);
-  private _loading = signal(false);
-  
-  // Public read-only signals
-  readonly user = this._user.asReadonly();
-  readonly loading = this._loading.asReadonly();
-  readonly isAuthenticated = computed(() => this._user() !== null);
-  
-  private http = inject(HttpClient);
-  
-  async login(credentials: Credentials): Promise<void> {
-    this._loading.set(true);
-    try {
-      const user = await firstValueFrom(
-        this.http.post<User>('/api/login', credentials)
-      );
-      this._user.set(user);
-    } finally {
-      this._loading.set(false);
-    }
-  }
-  
-  logout(): void {
-    this._user.set(null);
-  }
+loadTodos(): void {
+  this.patchState({ loading: true });
+
+  this.http.get<Todo[]>('/api/todos').pipe(
+    finalize(() => this.patchState({ loading: false }))
+  ).subscribe({
+    next: items => this.patchState({ items }),
+    error: () => this.patchState({ items: [] }),
+  });
 }
 ```
 
-For advanced patterns including resource(), see [references/signal-patterns.md](references/signal-patterns.md).
+## Do not use in Angular 13
+
+These are newer Angular features and are not Angular 13 defaults:
+- Signals APIs: `signal()`, `computed()`, `effect()`, `linkedSignal()`
+- Resource APIs: `resource()`, `httpResource()`
+- Signal forms APIs from `@angular/forms/signals`
+- Built-in template control flow: `@if`, `@for`, `@switch` (use structural directives instead)
+- Standalone/bootstrap APIs introduced after Angular 13 (`bootstrapApplication`, `ApplicationConfig`, `input()`, `output()`)

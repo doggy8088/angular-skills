@@ -1,365 +1,158 @@
 ---
 name: angular-ssr
-description: Implement server-side rendering and hydration in Angular v20+ using @angular/ssr. Use for SSR setup, hydration strategies, prerendering static pages, and handling browser-only APIs. Triggers on SSR configuration, fixing hydration mismatches, prerendering routes, or making code SSR-compatible.
+description: Implement server-side rendering in Angular 13 using Angular Universal (@nguniversal/express-engine), including server.ts/main.server.ts/AppServerModule flow and TransferState best practices.
 ---
 
-# Angular SSR
+# Angular SSR (Angular 13 Universal)
 
-Implement server-side rendering, hydration, and prerendering in Angular v20+.
+Implement SSR in Angular 13 with Angular Universal and Express.
+
+## Angular 13 Scope
+
+This guide targets **Angular 13.x** NgModule applications using Angular Universal.
+
+### Do Not Use for Angular 13 SSR
+
+- `@angular/ssr`
+- `RenderMode`, server route config APIs, or `provideServerRendering`
+- Hydration-focused APIs such as `provideClientHydration`
+- Incremental hydration / hydration triggers / `@defer`-based hydration guidance
 
 ## Setup
 
-### Add SSR to Existing Project
+### Add Universal to an Existing Angular 13 Project
 
 ```bash
-ng add @angular/ssr
+ng add @nguniversal/express-engine
 ```
 
-This adds:
-- `@angular/ssr` package
-- `server.ts` - Express server
-- `src/main.server.ts` - Server bootstrap
-- `src/app/app.config.server.ts` - Server providers
-- Updates `angular.json` with SSR configuration
+This adds or updates:
 
-### Project Structure
+- `server.ts` (Node/Express SSR host)
+- `src/main.server.ts` (server entry)
+- `src/app/app.server.module.ts` (server NgModule)
+- `tsconfig.server.json`
+- npm scripts such as `build:ssr`, `serve:ssr`, and `prerender`
 
-```
-src/
-├── app/
-│   ├── app.config.ts          # Browser config
-│   ├── app.config.server.ts   # Server config
-│   └── app.routes.ts
-├── main.ts                     # Browser bootstrap
-├── main.server.ts              # Server bootstrap
-server.ts                       # Express server
-```
+## Universal Request Flow
 
-## Configuration
+Angular 13 Universal follows this path:
 
-### app.config.server.ts
+1. `server.ts` receives the HTTP request.
+2. `ngExpressEngine` renders Angular using `AppServerModule`.
+3. `main.server.ts` exports `AppServerModule`.
+4. `AppServerModule` imports `AppModule` + `ServerModule` and renders HTML on the server.
+
+### `src/app/app.server.module.ts`
 
 ```typescript
-import { ApplicationConfig, mergeApplicationConfig } from '@angular/core';
-import { provideServerRendering } from '@angular/platform-server';
-import { provideServerRoutesConfig } from '@angular/ssr';
-import { appConfig } from './app.config';
-import { serverRoutes } from './app.routes.server';
+import { NgModule } from '@angular/core';
+import { ServerModule } from '@angular/platform-server';
 
-const serverConfig: ApplicationConfig = {
-  providers: [
-    provideServerRendering(),
-    provideServerRoutesConfig(serverRoutes),
-  ],
-};
+import { AppModule } from './app.module';
+import { AppComponent } from './app.component';
 
-export const config = mergeApplicationConfig(appConfig, serverConfig);
-```
-
-### Server Routes Configuration
-
-```typescript
-// app.routes.server.ts
-import { RenderMode, ServerRoute } from '@angular/ssr';
-
-export const serverRoutes: ServerRoute[] = [
-  {
-    path: '',
-    renderMode: RenderMode.Prerender, // Static at build time
-  },
-  {
-    path: 'products',
-    renderMode: RenderMode.Prerender,
-  },
-  {
-    path: 'products/:id',
-    renderMode: RenderMode.Server, // Dynamic SSR
-  },
-  {
-    path: 'dashboard',
-    renderMode: RenderMode.Client, // Client-only (SPA)
-  },
-  {
-    path: '**',
-    renderMode: RenderMode.Server,
-  },
-];
-```
-
-### Render Modes
-
-| Mode | Description | Use Case |
-|------|-------------|----------|
-| `RenderMode.Prerender` | Static HTML at build time | Marketing pages, blogs |
-| `RenderMode.Server` | Dynamic SSR per request | User-specific content |
-| `RenderMode.Client` | Client-side only (SPA) | Authenticated dashboards |
-
-## Hydration
-
-### Default Hydration
-
-Hydration is enabled by default with `provideClientHydration()`:
-
-```typescript
-// app.config.ts
-import { provideClientHydration } from '@angular/platform-browser';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    provideClientHydration(),
-    // ...
-  ],
-};
-```
-
-### Incremental Hydration
-
-Defer hydration of specific components:
-
-```typescript
-@Component({
-  template: `
-    <!-- Hydrate when visible -->
-    @defer (hydrate on viewport) {
-      <app-comments [postId]="postId" />
-    } @placeholder {
-      <div class="comments-placeholder">Loading comments...</div>
-    }
-    
-    <!-- Hydrate on interaction -->
-    @defer (hydrate on interaction) {
-      <app-interactive-chart [data]="chartData" />
-    }
-    
-    <!-- Hydrate on idle -->
-    @defer (hydrate on idle) {
-      <app-recommendations />
-    }
-    
-    <!-- Never hydrate (static only) -->
-    @defer (hydrate never) {
-      <app-static-footer />
-    }
-  `,
+@NgModule({
+  imports: [AppModule, ServerModule],
+  bootstrap: [AppComponent],
 })
-export class Post {
-  postId = input.required<string>();
-  chartData = input.required<ChartData>();
-}
+export class AppServerModule {}
 ```
 
-### Hydration Triggers
-
-| Trigger | Description |
-|---------|-------------|
-| `hydrate on viewport` | When element enters viewport |
-| `hydrate on interaction` | On click, focus, or input |
-| `hydrate on idle` | When browser is idle |
-| `hydrate on immediate` | Immediately after load |
-| `hydrate on timer(ms)` | After specified delay |
-| `hydrate when condition` | When expression is true |
-| `hydrate never` | Never hydrate (static) |
-
-### Event Replay
-
-Capture user events before hydration completes:
+### `src/main.server.ts`
 
 ```typescript
-import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    provideClientHydration(withEventReplay()),
-  ],
-};
+export { AppServerModule } from './app/app.server.module';
 ```
 
-## Browser-Only Code
-
-### Platform Detection
+### `server.ts` (Express Engine)
 
 ```typescript
-import { PLATFORM_ID, inject } from '@angular/core';
-import { isPlatformBrowser, isPlatformServer } from '@angular/common';
+import 'zone.js/node';
 
-@Component({...})
-export class My {
-  private platformId = inject(PLATFORM_ID);
-  
-  ngOnInit() {
-    if (isPlatformBrowser(this.platformId)) {
-      // Browser-only code
-      window.addEventListener('scroll', this.onScroll);
-    }
-  }
-}
-```
+import { APP_BASE_HREF } from '@angular/common';
+import { ngExpressEngine } from '@nguniversal/express-engine';
+import * as express from 'express';
+import { existsSync } from 'fs';
+import { join } from 'path';
 
-### afterNextRender / afterRender
+import { AppServerModule } from './src/main.server';
 
-Run code only in browser after rendering:
+export function app(): express.Express {
+  const server = express();
+  const distFolder = join(process.cwd(), 'dist/my-app/browser');
+  const indexHtml = existsSync(join(distFolder, 'index.original.html'))
+    ? 'index.original.html'
+    : 'index';
 
-```typescript
-import { afterNextRender, afterRender } from '@angular/core';
+  server.engine('html', ngExpressEngine({ bootstrap: AppServerModule }));
+  server.set('view engine', 'html');
+  server.set('views', distFolder);
 
-@Component({...})
-export class Chart {
-  constructor() {
-    // Runs once after first render (browser only)
-    afterNextRender(() => {
-      this.initChart();
+  server.get('*.*', express.static(distFolder, { maxAge: '1y' }));
+
+  server.get('*', (req, res) => {
+    res.render(indexHtml, {
+      req,
+      providers: [{ provide: APP_BASE_HREF, useValue: req.baseUrl }],
     });
-    
-    // Runs after every render (browser only)
-    afterRender(() => {
-      this.updateChart();
-    });
-  }
-  
-  private initChart() {
-    // Safe to use DOM APIs here
-    const canvas = document.getElementById('chart');
-    new Chart(canvas, this.config);
-  }
+  });
+
+  return server;
 }
 ```
 
-### Inject Browser APIs Safely
+## TransferState and Universal Data Fetching
+
+### HTTP Transfer Cache
+
+Avoid duplicate HTTP calls after client bootstrap by using Universal transfer cache modules.
 
 ```typescript
-// tokens.ts
-import { InjectionToken, PLATFORM_ID, inject } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { NgModule } from '@angular/core';
+import { HttpClientModule } from '@angular/common/http';
+import { BrowserModule } from '@angular/platform-browser';
+import { TransferHttpCacheModule } from '@nguniversal/common';
 
-export const WINDOW = new InjectionToken<Window | null>('Window', {
-  providedIn: 'root',
-  factory: () => {
-    const platformId = inject(PLATFORM_ID);
-    return isPlatformBrowser(platformId) ? window : null;
-  },
-});
-
-export const LOCAL_STORAGE = new InjectionToken<Storage | null>('LocalStorage', {
-  providedIn: 'root',
-  factory: () => {
-    const platformId = inject(PLATFORM_ID);
-    return isPlatformBrowser(platformId) ? localStorage : null;
-  },
-});
-
-// Usage
-@Injectable({ providedIn: 'root' })
-export class Storage {
-  private storage = inject(LOCAL_STORAGE);
-  
-  get(key: string): string | null {
-    return this.storage?.getItem(key) ?? null;
-  }
-  
-  set(key: string, value: string): void {
-    this.storage?.setItem(key, value);
-  }
-}
-```
-
-## Prerendering
-
-### Static Routes
-
-```typescript
-// app.routes.server.ts
-export const serverRoutes: ServerRoute[] = [
-  { path: '', renderMode: RenderMode.Prerender },
-  { path: 'about', renderMode: RenderMode.Prerender },
-  { path: 'contact', renderMode: RenderMode.Prerender },
-  { path: 'blog', renderMode: RenderMode.Prerender },
-];
-```
-
-### Dynamic Routes with getPrerenderParams
-
-```typescript
-// app.routes.server.ts
-import { RenderMode, ServerRoute, PrerenderFallback } from '@angular/ssr';
-
-export const serverRoutes: ServerRoute[] = [
-  {
-    path: 'products/:id',
-    renderMode: RenderMode.Prerender,
-    async getPrerenderParams() {
-      // Fetch product IDs to prerender
-      const response = await fetch('https://api.example.com/products');
-      const products = await response.json();
-      return products.map((p: Product) => ({ id: p.id }));
-    },
-    fallback: PrerenderFallback.Server, // SSR for non-prerendered
-  },
-  {
-    path: 'blog/:slug',
-    renderMode: RenderMode.Prerender,
-    async getPrerenderParams() {
-      const posts = await fetchBlogPosts();
-      return posts.map(post => ({ slug: post.slug }));
-    },
-    fallback: PrerenderFallback.Client, // SPA for non-prerendered
-  },
-];
-```
-
-### Prerender Fallback Options
-
-| Fallback | Description |
-|----------|-------------|
-| `PrerenderFallback.Server` | SSR for non-prerendered routes |
-| `PrerenderFallback.Client` | Client-side rendering |
-| `PrerenderFallback.None` | 404 for non-prerendered routes |
-
-## HTTP Caching
-
-### TransferState
-
-Automatically transfer HTTP responses from server to client:
-
-```typescript
-import { provideClientHydration, withHttpTransferCacheOptions } from '@angular/platform-browser';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    provideClientHydration(
-      withHttpTransferCacheOptions({
-        includePostRequests: true,
-        includeRequestsWithAuthHeaders: false,
-        filter: (req) => !req.url.includes('/api/realtime'),
-      })
-    ),
+@NgModule({
+  imports: [
+    BrowserModule.withServerTransition({ appId: 'serverApp' }),
+    HttpClientModule,
+    TransferHttpCacheModule,
   ],
-};
+})
+export class AppModule {}
 ```
 
-### Manual TransferState
+### Manual `TransferState`
 
 ```typescript
-import { TransferState, makeStateKey } from '@angular/core';
+import { Inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { isPlatformServer } from '@angular/common';
+import { TransferState, makeStateKey } from '@angular/platform-browser';
+import { Observable, of } from 'rxjs';
+import { tap } from 'rxjs/operators';
 
 const PRODUCTS_KEY = makeStateKey<Product[]>('products');
 
 @Injectable({ providedIn: 'root' })
-export class Product {
-  private http = inject(HttpClient);
-  private transferState = inject(TransferState);
-  private platformId = inject(PLATFORM_ID);
-  
+export class ProductService {
+  constructor(
+    private readonly http: HttpClient,
+    private readonly transferState: TransferState,
+    @Inject(PLATFORM_ID) private readonly platformId: Object
+  ) {}
+
   getProducts(): Observable<Product[]> {
-    // Check if data was transferred from server
-    if (this.transferState.hasKey(PRODUCTS_KEY)) {
-      const products = this.transferState.get(PRODUCTS_KEY, []);
+    const cached = this.transferState.get(PRODUCTS_KEY, null as Product[] | null);
+    if (cached) {
       this.transferState.remove(PRODUCTS_KEY);
-      return of(products);
+      return of(cached);
     }
-    
+
     return this.http.get<Product[]>('/api/products').pipe(
-      tap(products => {
-        // Store for transfer on server
+      tap((products) => {
         if (isPlatformServer(this.platformId)) {
           this.transferState.set(PRODUCTS_KEY, products);
         }
@@ -369,67 +162,25 @@ export class Product {
 }
 ```
 
-## Build and Deploy
+## Universal Best Practices (Angular 13)
 
-### Build Commands
+- Guard browser-only APIs (`window`, `document`, `localStorage`) with platform checks.
+- Keep constructors side-effect free; run browser-only logic in lifecycle hooks with platform guards.
+- Prefer HTTP calls that can run on both server and browser (or proxy API requests through Express).
+- Cache and transfer initial page data with `TransferState`.
+- Use `npm run prerender` for static routes when SEO pages do not need per-request personalization.
 
-```bash
-# Build with SSR
-ng build
-
-# Output structure
-dist/
-├── my-app/
-│   ├── browser/      # Client assets
-│   └── server/       # Server bundle
-```
-
-### Run SSR Server
+## Build and Run
 
 ```bash
-# Development
-npm run serve:ssr:my-app
-
-# Production
-node dist/my-app/server/server.mjs
+npm run build:ssr
+npm run serve:ssr
 ```
 
-### Deploy to Node.js Host
+Production server entry is typically:
 
-```javascript
-// server.ts (generated)
-import { APP_BASE_HREF } from '@angular/common';
-import { CommonEngine } from '@angular/ssr/node';
-import express from 'express';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import bootstrap from './src/main.server';
-
-const serverDistFolder = dirname(fileURLToPath(import.meta.url));
-const browserDistFolder = resolve(serverDistFolder, '../browser');
-const indexHtml = join(serverDistFolder, 'index.server.html');
-
-const app = express();
-const commonEngine = new CommonEngine();
-
-app.get('*', express.static(browserDistFolder, { maxAge: '1y', index: false }));
-
-app.get('*', (req, res, next) => {
-  commonEngine
-    .render({
-      bootstrap,
-      documentFilePath: indexHtml,
-      url: req.originalUrl,
-      publicPath: browserDistFolder,
-      providers: [{ provide: APP_BASE_HREF, useValue: req.baseUrl }],
-    })
-    .then((html) => res.send(html))
-    .catch((err) => next(err));
-});
-
-app.listen(4000, () => {
-  console.log('Server listening on http://localhost:4000');
-});
+```bash
+node dist/my-app/server/main.js
 ```
 
 For advanced patterns, see [references/ssr-patterns.md](references/ssr-patterns.md).
